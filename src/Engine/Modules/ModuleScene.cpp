@@ -162,3 +162,31 @@ GameObject& ModuleScene::CreatePrimitive(Primitives::Type type)
         app.GetCamera().FocusOn(bounds);
     return gameObject;
 }
+
+GameObject& ModuleScene::CreateEmpty(GameObject* parent, std::string name)
+{
+    GameObject& targetParent = parent ? *parent : *root;
+    GameObject& created = targetParent.AddChild(std::move(name));
+    selected = &created;
+    return created;
+}
+
+bool ModuleScene::ReparentGameObject(GameObject& gameObject, GameObject& newParent)
+{
+    if (&gameObject == root.get())
+        return false;
+    return gameObject.SetParent(newParent, true);
+}
+
+bool ModuleScene::DestroyGameObject(GameObject& gameObject)
+{
+    if (&gameObject == root.get() || !gameObject.GetParent()) {
+        LOG_WARNING("Cannot destroy the root GameObject");
+        return false;
+    }
+
+    if (selected && (selected == &gameObject || selected->IsDescendantOf(gameObject)))
+        selected = nullptr;
+
+    return gameObject.GetParent()->RemoveChild(gameObject);
+}

@@ -15,6 +15,8 @@ public:
     void SetRotation(const glm::vec3& value) { rotation = value; }
     void SetScale(const glm::vec3& value) { scale = value; }
 
+    void SetFromLocalMatrix(const glm::mat4& local);
+
     glm::mat4 LocalMatrix() const;
     glm::mat4 WorldMatrix() const;   // incluye a los padres
 

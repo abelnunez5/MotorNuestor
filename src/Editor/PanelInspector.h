@@ -2,6 +2,7 @@
 #include "Panel.h"
 
 class Application;
+class Component;
 class MeshComponent;
 class TextureComponent;
 class Transform;
@@ -15,8 +16,8 @@ protected:
 
 private:
     void DrawTransformSection(Transform& transform);
-    void DrawMeshSection(MeshComponent& meshComponent);
-    void DrawTextureSection(TextureComponent& component);
+    void DrawMeshSection(MeshComponent& meshComponent, Component*& pendingDelete);
+    void DrawTextureSection(TextureComponent& component, Component*& pendingDelete);
 
     Application& app;
 };

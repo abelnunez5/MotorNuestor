@@ -17,6 +17,10 @@ public:
     bool LoadModel(const std::string& path);
 
     GameObject& CreatePrimitive(Primitives::Type type);
+    GameObject& CreateEmpty(GameObject* parent = nullptr, std::string name = "GameObject");
+
+    bool ReparentGameObject(GameObject& gameObject, GameObject& newParent);
+    bool DestroyGameObject(GameObject& gameObject);
 
     GameObject& GetRoot() { return *root; }
     const GameObject& GetRoot() const { return *root; }

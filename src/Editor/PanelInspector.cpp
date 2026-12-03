@@ -6,10 +6,25 @@
 
 #include "Core/Application.h"
 #include "Modules/ModuleScene.h"
+#include "Scene/Component.h"
 #include "Scene/GameObject.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
 #include "Scene/Transform.h"
+
+namespace {
+
+    bool DrawDeleteComponentButton(const char* buttonId)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.18f, 0.18f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.80f, 0.25f, 0.25f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.55f, 0.12f, 0.12f, 1.0f));
+        const bool clicked = ImGui::Button(buttonId);
+        ImGui::PopStyleColor(3);
+        return clicked;
+    }
+
+}
 
 void PanelInspector::DrawContent()
 {
@@ -22,13 +37,18 @@ void PanelInspector::DrawContent()
     ImGui::TextUnformatted(selected->GetName().c_str());
     ImGui::Separator();
 
+    Component* pendingDelete = nullptr;
+
     DrawTransformSection(selected->GetTransform());
 
     if (MeshComponent* meshComponent = selected->GetComponent<MeshComponent>())
-        DrawMeshSection(*meshComponent);
+        DrawMeshSection(*meshComponent, pendingDelete);
 
     if (TextureComponent* textureComponent = selected->GetComponent<TextureComponent>())
-        DrawTextureSection(*textureComponent);
+        DrawTextureSection(*textureComponent, pendingDelete);
+
+    if (pendingDelete)
+        selected->RemoveComponent(*pendingDelete);
 }
 
 void PanelInspector::DrawTransformSection(Transform& transform)
@@ -49,10 +69,15 @@ void PanelInspector::DrawTransformSection(Transform& transform)
         transform.SetScale(scale);
 }
 
-void PanelInspector::DrawMeshSection(MeshComponent& meshComponent)
+void PanelInspector::DrawMeshSection(MeshComponent& meshComponent, Component*& pendingDelete)
 {
     if (!ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen))
         return;
+
+    if (DrawDeleteComponentButton("Delete Component##Mesh")) {
+        pendingDelete = &meshComponent;
+        return;
+    }
 
     const Mesh& mesh = meshComponent.GetMesh();
     ImGui::Text("Name: %s", mesh.GetName().c_str());
@@ -82,10 +107,15 @@ void PanelInspector::DrawMeshSection(MeshComponent& meshComponent)
     }
 }
 
-void PanelInspector::DrawTextureSection(TextureComponent& component)
+void PanelInspector::DrawTextureSection(TextureComponent& component, Component*& pendingDelete)
 {
     if (!ImGui::CollapsingHeader("Texture", ImGuiTreeNodeFlags_DefaultOpen))
         return;
+
+    if (DrawDeleteComponentButton("Delete Component##Texture")) {
+        pendingDelete = &component;
+        return;
+    }
 
     if (const std::shared_ptr<Texture>& texture = component.GetTexture()) {
         ImGui::TextWrapped("Path: %s", texture->Path().c_str());

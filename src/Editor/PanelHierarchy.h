@@ -13,7 +13,14 @@ protected:
     void DrawContent() override;
 
 private:
-    void DrawNode(ModuleScene& scene, GameObject& gameObject);
+    struct PendingActions {
+        GameObject* reparentSource = nullptr;
+        GameObject* reparentTarget = nullptr;
+        GameObject* destroyTarget = nullptr;
+        GameObject* createChildParent = nullptr;
+    };
+
+    void DrawNode(ModuleScene& scene, GameObject& gameObject, PendingActions& actions);
 
     Application& app;
 };

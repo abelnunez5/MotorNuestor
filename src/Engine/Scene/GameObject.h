@@ -23,6 +23,10 @@ public:
     const std::vector<std::unique_ptr<GameObject>>& GetChildren() const { return children; }
     GameObject& AddChild(std::string childName);
 
+    bool IsDescendantOf(const GameObject& potentialAncestor) const;
+    bool SetParent(GameObject& newParent, bool keepWorldTransform = true);
+    bool RemoveChild(GameObject& child);
+
     // Todo GameObject tiene Transform desde que nace
     Transform& GetTransform() { return *transform; }
     const Transform& GetTransform() const { return *transform; }
@@ -52,6 +56,16 @@ public:
             if (component->GetType() == T::StaticType)
                 return static_cast<const T*>(component.get());
         return nullptr;
+    }
+
+    bool RemoveComponent(Component& component);
+
+    template<typename T>
+    bool RemoveComponent()
+    {
+        if (T* component = GetComponent<T>())
+            return RemoveComponent(*component);
+        return false;
     }
 
 private:
