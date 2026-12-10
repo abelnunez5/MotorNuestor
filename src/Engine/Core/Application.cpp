@@ -2,6 +2,7 @@
 
 #include <typeinfo>
 
+#include "Core/FileSystem.h"
 #include "Core/Log.h"
 #include "Core/Time.h"
 #include "Modules/ModuleCamera.h"
@@ -28,6 +29,11 @@ Application::~Application()
 bool Application::Init()
 {
     LOG("Application init");
+
+    if (!FileSystem::Init()) {
+        LOG_ERROR("FileSystem failed to initialize");
+        return false;
+    }
 
     for (const auto& module : modules) {
         if (!module->Init()) {
