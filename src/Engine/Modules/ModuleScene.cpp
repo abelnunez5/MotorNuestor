@@ -16,6 +16,7 @@
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
 #include "Scene/Transform.h"
+#include "Core/FileSystem.h"
 
 namespace {
     bool HasExtension(const std::string& path, const std::string& extension)
@@ -27,7 +28,8 @@ namespace {
 
     bool IsTextureFile(const std::string& path)
     {
-        return HasExtension(path, ".png") || HasExtension(path, ".dds");
+        return HasExtension(path, ".png") || HasExtension(path, ".dds")
+            || HasExtension(path, ".tga") || HasExtension(path, ".jpg") || HasExtension(path, ".jpeg");
     }
 
     // Las rutas de los FBX suelen venir rotas, así que probamos varias.
@@ -40,7 +42,9 @@ namespace {
             raw,
             modelDir / raw,
             modelDir / raw.filename(),
-            fs::path("Assets/Resources") / raw.filename()
+            modelDir / "Textures" / raw.filename(),
+            fs::path("Assets/Resources") / raw.filename(),
+            fs::path("Assets/Textures") / raw.filename()
         };
         for (const fs::path& candidate : candidates) {
             std::error_code ec;
@@ -48,6 +52,51 @@ namespace {
                 return candidate.string();
         }
         return {};
+    }
+
+	// Attaches TextureComponent and MeshComponent to a GameObject
+    void AttachMeshAndTexture(GameObject& target, Mesh&& mesh, const std::string& modelPath)
+    {
+        TextureComponent& texture = target.AddComponent<TextureComponent>();
+        if (!mesh.GetTexturePath().empty()) {
+            const std::string resolved = ResolveTexturePath(mesh.GetTexturePath(), modelPath);
+            if (!resolved.empty())
+                texture.SetTexture(TextureImporter::Load(resolved));
+            else
+                LOG_WARNING("Texture '%s' of mesh '%s' not found", mesh.GetTexturePath().c_str(), mesh.GetName().c_str());
+        }
+
+        target.AddComponent<MeshComponent>(std::move(mesh));
+    }
+
+    GameObject& BuildHierarchyFromNode(GameObject& parent, FBXLoader::Node& node,
+        const std::string& modelPath, const std::string& overrideName = {})
+    {
+        std::string objectName = !overrideName.empty()
+            ? overrideName
+            : (node.name.empty() ? "Node" : node.name);
+
+        GameObject& gameObject = parent.AddChild(std::move(objectName));
+        Transform& transform = gameObject.GetTransform();
+        transform.SetPosition(node.position);
+        transform.SetRotation(node.rotation);
+        transform.SetScale(node.scale);
+
+        if (node.meshes.size() == 1) {
+            AttachMeshAndTexture(gameObject, std::move(node.meshes[0]), modelPath);
+        }
+        else if (node.meshes.size() > 1) {
+            for (Mesh& mesh : node.meshes) {
+                const std::string subName = mesh.GetName().empty() ? "SubMesh" : mesh.GetName();
+                GameObject& subObject = gameObject.AddChild(subName);
+                AttachMeshAndTexture(subObject, std::move(mesh), modelPath);
+            }
+        }
+
+        for (FBXLoader::Node& child : node.children)
+            BuildHierarchyFromNode(gameObject, child, modelPath);
+
+        return gameObject;
     }
 
     // Bounds en mundo de un GameObject y todos sus descendientes
@@ -75,8 +124,15 @@ bool ModuleScene::Init()
 {
     FBXLoader::Init();
     TextureImporter::Init();
-    if (!LoadModel("Assets/Resources/BakerHouse.fbx"))
-        LOG_WARNING("Default model not found, starting with an empty scene");
+
+	const std::string defaultModel = "Assets/Resources/Street/Street environment_V01.fbx";
+    if (FileSystem::Exists(defaultModel))
+        LoadModel(defaultModel);
+    else {
+        LOG_WARNING("Default scene '%s' not found, falling back to BakerHouse.fbx", defaultModel.c_str());
+        if (!LoadModel("Assets/Resources/BakerHouse.fbx"))
+            LOG_WARNING("Default model not found, starting with an empty scene");
+    }
     return true;
 }
 
@@ -104,28 +160,13 @@ void ModuleScene::CleanUp()
 
 bool ModuleScene::LoadModel(const std::string& path)
 {
-    std::vector<Mesh> loaded = FBXLoader::Load(path);
-    if (loaded.empty())
+	FBXLoader::Node rootNode;
+    if (!FBXLoader::Load(path, rootNode))
         return false;
 
-    GameObject& model = root->AddChild(std::filesystem::u8path(path).stem().u8string());
-
-    for (Mesh& mesh : loaded) {
-        GameObject& child = model.AddChild(mesh.GetName());
-
-        TextureComponent& texture = child.AddComponent<TextureComponent>();
-        if (!mesh.GetTexturePath().empty()) {
-            const std::string resolved = ResolveTexturePath(mesh.GetTexturePath(), path);
-            if (!resolved.empty())
-                texture.SetTexture(TextureImporter::Load(resolved));
-            else
-                LOG_WARNING("Texture '%s' of mesh '%s' not found", mesh.GetTexturePath().c_str(), mesh.GetName().c_str());
-        }
-
-        child.AddComponent<MeshComponent>(std::move(mesh));
-    }
-
-    selected = &model;
+	const std::string modelName = std::filesystem::u8path(path).stem().u8string();
+    GameObject& model = BuildHierarchyFromNode(*root, rootNode, path, modelName);
+	selected = &model;
 
     AABB modelBounds;
     ExpandBounds(model, modelBounds);

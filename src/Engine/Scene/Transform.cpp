@@ -3,9 +3,22 @@
 #include <cmath>
 
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/quaternion.hpp>
 
 #include "Scene/GameObject.h"
+
+void Transform::SetRotation(const glm::vec3& eulerDegrees)
+{
+    rotationEuler = eulerDegrees;
+    rotationQuat = glm::normalize(glm::quat(glm::radians(eulerDegrees)));
+}
+
+void Transform::SetRotation(const glm::quat& quaternion)
+{
+    rotationQuat = glm::dot(quaternion, quaternion) > 1e-6f
+        ? glm::normalize(quaternion)
+        : glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
+    rotationEuler = glm::degrees(glm::eulerAngles(rotationQuat));
+}
 
 void Transform::SetFromLocalMatrix(const glm::mat4& local)
 {
@@ -29,14 +42,13 @@ void Transform::SetFromLocalMatrix(const glm::mat4& local)
     if (std::abs(scale.y) > kEpsilon) rotationMatrix[1] = col1 / scale.y;
     if (std::abs(scale.z) > kEpsilon) rotationMatrix[2] = col2 / scale.z;
 
-    const glm::quat q = glm::normalize(glm::quat_cast(rotationMatrix));
-    rotation = glm::degrees(glm::eulerAngles(q));
+    SetRotation(glm::quat_cast(rotationMatrix));
 }
 
 glm::mat4 Transform::LocalMatrix() const
 {
     const glm::mat4 translation = glm::translate(glm::mat4(1.0f), position);
-    const glm::mat4 rotationMatrix = glm::mat4_cast(glm::quat(glm::radians(rotation)));
+    const glm::mat4 rotationMatrix = glm::mat4_cast(rotationQuat);
     const glm::mat4 scaling = glm::scale(glm::mat4(1.0f), scale);
     return translation * rotationMatrix * scaling;
 }
