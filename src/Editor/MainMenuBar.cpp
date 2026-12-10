@@ -37,6 +37,13 @@ void MainMenuBar::Draw(Application& app, const std::vector<std::unique_ptr<Panel
     }
 
     if (ImGui::BeginMenu("GameObject")) {
+        if (ImGui::MenuItem("Create Empty"))
+			app.GetScene().CreateEmpty();
+        if (ImGui::MenuItem("Create Empty Child", nullptr, false, app.GetScene().GetSelected() != nullptr))
+            app.GetScene().CreateEmpty(app.GetScene().GetSelected());
+
+        ImGui::Separator();
+
         if (ImGui::BeginMenu("3D Object")) {
             for (const Primitives::Type type : Primitives::kAll)
                 if (ImGui::MenuItem(Primitives::Name(type)))

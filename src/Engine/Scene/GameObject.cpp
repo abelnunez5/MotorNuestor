@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "Core/Log.h"
 #include "Scene/Transform.h"
@@ -77,6 +78,28 @@ bool GameObject::RemoveChild(GameObject& child)
 
     children.erase(it);
     return true;
+}
+
+bool GameObject::MoveChildUp(GameObject& child)
+{
+	const auto it = std::find_if(children.begin(), children.end(),
+		[&child](const std::unique_ptr<GameObject>& entry) { return entry.get() == &child; });
+	if (it == children.end() || it == children.begin())
+		return false;
+
+	std::iter_swap(it, std::prev(it));
+	return true;
+}
+
+bool GameObject::MoveChildDown(GameObject& child)
+{
+	const auto it = std::find_if(children.begin(), children.end(),
+		[&child](const std::unique_ptr<GameObject>& entry) { return entry.get() == &child; });
+	if (it == children.end() || std::next(it) == children.end())
+		return false;
+
+	std::iter_swap(it, std::next(it));
+	return true;
 }
 
 bool GameObject::RemoveComponent(Component& component)

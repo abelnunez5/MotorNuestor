@@ -1,6 +1,7 @@
 #include "PanelInspector.h"
 
 #include <cstdint>
+#include <cstdio>
 
 #include <glm/glm.hpp>
 
@@ -23,7 +24,6 @@ namespace {
         ImGui::PopStyleColor(3);
         return clicked;
     }
-
 }
 
 void PanelInspector::DrawContent()
@@ -34,7 +34,23 @@ void PanelInspector::DrawContent()
         return;
     }
 
-    ImGui::TextUnformatted(selected->GetName().c_str());
+    bool active = selected->IsActive();
+    if (ImGui::Checkbox("##Active", &active))
+        selected->SetActive(active);
+
+    ImGui::SameLine();
+    char nameBuffer[256];
+    std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", selected->GetName().c_str());
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::InputText("##Name", nameBuffer, sizeof(nameBuffer)))
+        selected->SetName(nameBuffer);
+
+    bool isStatic = selected->IsStatic();
+    if (ImGui::Checkbox("Static", &isStatic))
+        selected->SetStatic(isStatic);
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("UUID: %llu", static_cast<unsigned long long>(selected->GetUUID()));
     ImGui::Separator();
 
     Component* pendingDelete = nullptr;
@@ -74,6 +90,11 @@ void PanelInspector::DrawMeshSection(MeshComponent& meshComponent, Component*& p
     if (!ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen))
         return;
 
+	bool active = meshComponent.IsActive();
+    if (ImGui::Checkbox("Active##Mesh", &active))
+		meshComponent.SetActive(active);
+	ImGui::SameLine();
+
     if (DrawDeleteComponentButton("Delete Component##Mesh")) {
         pendingDelete = &meshComponent;
         return;
@@ -112,14 +133,23 @@ void PanelInspector::DrawTextureSection(TextureComponent& component, Component*&
     if (!ImGui::CollapsingHeader("Texture", ImGuiTreeNodeFlags_DefaultOpen))
         return;
 
+    bool active = component.IsActive();
+    if (ImGui::Checkbox("Active##Texture", &active))
+        component.SetActive(active);
+    ImGui::SameLine();
+
     if (DrawDeleteComponentButton("Delete Component##Texture")) {
         pendingDelete = &component;
         return;
     }
 
+    ImGui::BeginDisabled(!active);
+
     if (const std::shared_ptr<Texture>& texture = component.GetTexture()) {
         ImGui::TextWrapped("Path: %s", texture->Path().c_str());
         ImGui::Text("Size: %d x %d", texture->Width(), texture->Height());
+        if (ImGui::Button("Clear Texture"))
+            component.SetTexture(nullptr);
     }
     else {
         ImGui::TextDisabled("No texture assigned");
@@ -134,4 +164,6 @@ void PanelInspector::DrawTextureSection(TextureComponent& component, Component*&
         ImGui::Image(static_cast<ImTextureID>(static_cast<std::intptr_t>(preview->Id())),
             ImVec2(128.0f, 128.0f), ImVec2(0.0f, 1.0f), ImVec2(1.0f, 0.0f));
     }
+
+	ImGui::EndDisabled();
 }

@@ -9,6 +9,9 @@ const Texture* TextureComponent::GetActive() const
 
 void TextureComponent::Bind() const
 {
+    if (!IsActive())
+        return;
+
     const Texture* active = GetActive();
     if (!active)
         return;

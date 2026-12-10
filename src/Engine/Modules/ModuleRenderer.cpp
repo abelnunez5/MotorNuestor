@@ -35,9 +35,14 @@ namespace {
         if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();meshComponent && meshComponent->IsActive()) {
             const TextureComponent* texture = settings.textures ? gameObject.GetComponent<TextureComponent>() : nullptr;
 			const bool useTexture = texture && texture->IsActive();
+
             if (texture)
                 texture->Bind();
+            else
+				TextureComponent::Unbind();
+
             meshComponent->GetMesh().Draw();
+
             if (texture)
                 TextureComponent::Unbind();
 

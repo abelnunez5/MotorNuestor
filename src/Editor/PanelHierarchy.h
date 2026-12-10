@@ -18,6 +18,8 @@ private:
         GameObject* reparentTarget = nullptr;
         GameObject* destroyTarget = nullptr;
         GameObject* createChildParent = nullptr;
+		GameObject* moveUpTarget = nullptr;
+		GameObject* moveDownTarget = nullptr;
     };
 
     void DrawNode(ModuleScene& scene, GameObject& gameObject, PendingActions& actions);

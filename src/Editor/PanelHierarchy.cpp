@@ -59,6 +59,10 @@ void PanelHierarchy::DrawContent()
 
     if (actions.reparentSource && actions.reparentTarget)
         scene.ReparentGameObject(*actions.reparentSource, *actions.reparentTarget);
+    else if (actions.moveUpTarget && actions.moveUpTarget->GetParent())
+        actions.moveUpTarget->GetParent()->MoveChildUp(*actions.moveUpTarget);
+    else if (actions.moveDownTarget && actions.moveDownTarget->GetParent())
+        actions.moveDownTarget->GetParent()->MoveChildDown(*actions.moveDownTarget);
     else if (actions.destroyTarget)
         scene.DestroyGameObject(*actions.destroyTarget);
     else if (actions.createChildParent)
@@ -74,7 +78,14 @@ void PanelHierarchy::DrawNode(ModuleScene& scene, GameObject& gameObject, Pendin
     if (scene.GetSelected() == &gameObject)
         flags |= ImGuiTreeNodeFlags_Selected;
 
+    const bool inactive = !gameObject.IsActiveInHierarchy();
+    if (inactive)
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+
     const bool open = ImGui::TreeNodeEx(&gameObject, flags, "%s", gameObject.GetName().c_str());
+
+    if (inactive)
+        ImGui::PopStyleColor();
 
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen())
         scene.Select(&gameObject);
@@ -111,6 +122,20 @@ void PanelHierarchy::DrawNode(ModuleScene& scene, GameObject& gameObject, Pendin
 
         if (ImGui::MenuItem("Create Empty Child"))
             actions.createChildParent = &gameObject;
+
+        if (GameObject* parent = gameObject.GetParent()) 
+        {
+            const auto& siblings = parent->GetChildren();
+            const bool canMoveUp = siblings.size() > 1 && siblings.front().get() != &gameObject;
+            const bool canMoveDown = siblings.size() > 1 && siblings.back().get() != &gameObject;
+
+            ImGui::Separator();
+
+            if (ImGui::MenuItem("Move Up", nullptr, false, canMoveUp))
+                actions.moveUpTarget = &gameObject;
+            if (ImGui::MenuItem("Move Down", nullptr, false, canMoveDown))
+                actions.moveDownTarget = &gameObject;
+        }
 
         if (gameObject.GetParent() != &scene.GetRoot()) 
         {

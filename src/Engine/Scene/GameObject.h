@@ -36,6 +36,8 @@ public:
     bool IsDescendantOf(const GameObject& potentialAncestor) const;
     bool SetParent(GameObject& newParent, bool keepWorldTransform = true);
     bool RemoveChild(GameObject& child);
+	bool MoveChildUp(GameObject& child);
+	bool MoveChildDown(GameObject& child);
 
     // Todo GameObject tiene Transform desde que nace
     Transform& GetTransform() { return *transform; }
