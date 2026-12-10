@@ -25,12 +25,16 @@ namespace {
     // El transform local de cada nodo se apila sobre el del padre
     void DrawGameObject(const GameObject& gameObject, const ModuleRenderer::Settings& settings)
     {
+        if (!gameObject.IsActive())
+            return;
+
         const glm::mat4 local = gameObject.GetTransform().LocalMatrix();
         glPushMatrix();
         glMultMatrixf(glm::value_ptr(local));
 
-        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>()) {
+        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();meshComponent && meshComponent->IsActive()) {
             const TextureComponent* texture = settings.textures ? gameObject.GetComponent<TextureComponent>() : nullptr;
+			const bool useTexture = texture && texture->IsActive();
             if (texture)
                 texture->Bind();
             meshComponent->GetMesh().Draw();

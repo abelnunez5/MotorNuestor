@@ -4,24 +4,34 @@
 #include <utility>
 #include <vector>
 
+#include "Core/UUID.h"
 #include "Scene/Component.h"
 
 class Transform;
 
 class GameObject {
 public:
-    explicit GameObject(std::string name, GameObject* parent = nullptr);
+    explicit GameObject(std::string name, GameObject* parent = nullptr, UUID id = kInvalidUUID);
     ~GameObject() = default;
 
     GameObject(const GameObject&) = delete;
     GameObject& operator=(const GameObject&) = delete;
+
+	UUID GetUUID() const { return uuid; }
+
+	bool IsActive() const { return active; }
+	bool IsActiveInHierarchy() const;
+	void SetActive(bool enabled) { active = enabled; }
+
+	bool IsStatic() const { return isStatic; }
+	void SetStatic(bool value) { isStatic = value; }
 
     const std::string& GetName() const { return name; }
     void SetName(std::string newName) { name = std::move(newName); }
 
     GameObject* GetParent() const { return parent; }
     const std::vector<std::unique_ptr<GameObject>>& GetChildren() const { return children; }
-    GameObject& AddChild(std::string childName);
+    GameObject& AddChild(std::string childName, UUID id = kInvalidUUID);
 
     bool IsDescendantOf(const GameObject& potentialAncestor) const;
     bool SetParent(GameObject& newParent, bool keepWorldTransform = true);
@@ -69,7 +79,10 @@ public:
     }
 
 private:
+    UUID uuid = kInvalidUUID;
     std::string name;
+	bool active = true;
+	bool isStatic = false;
     GameObject* parent = nullptr;
     std::vector<std::unique_ptr<GameObject>> children;
     std::vector<std::unique_ptr<Component>> components;

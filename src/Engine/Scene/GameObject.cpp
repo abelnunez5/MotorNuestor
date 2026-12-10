@@ -6,13 +6,23 @@
 #include "Core/Log.h"
 #include "Scene/Transform.h"
 
-GameObject::GameObject(std::string name, GameObject* parent)
-    : name(std::move(name)), parent(parent)
+GameObject::GameObject(std::string name, GameObject* parent, UUID id)
+    : uuid(id != kInvalidUUID ? id : UUIDGen::Generate()), name(std::move(name)), parent(parent)
 {
     transform = &AddComponent<Transform>();
 }
 
-GameObject& GameObject::AddChild(std::string childName)
+bool GameObject::IsActiveInHierarchy() const
+{
+	for (const GameObject* current = this; current != nullptr; current = current->parent) 
+    {
+		if (!current->active)
+			return false;
+	}
+	return true;
+}
+
+GameObject& GameObject::AddChild(std::string childName, UUID id)
 {
     children.push_back(std::make_unique<GameObject>(std::move(childName), this));
     return *children.back();
