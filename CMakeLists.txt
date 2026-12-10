@@ -12,6 +12,7 @@ find_package(glm CONFIG REQUIRED)
 find_package(DevIL REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Engine/*.cpp
@@ -22,7 +23,7 @@ add_library(Engine STATIC ${ENGINE_SOURCES})
 target_include_directories(Engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/Engine)
 
 target_link_libraries(Engine
-    PUBLIC  SDL3::SDL3 glad::glad glm::glm
+    PUBLIC  SDL3::SDL3 glad::glad glm::glm nlohmann_json::nlohmann_json
     PRIVATE DevIL::IL DevIL::ILU assimp::assimp)
 
 target_compile_options(Engine PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)

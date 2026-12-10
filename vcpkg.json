@@ -5,9 +5,10 @@
     "glm",
     "sdl3",
     "assimp",
+    "nlohmann-json",
     {
       "name": "imgui",
-      "features": ["sdl3-binding", "opengl3-binding", "docking-experimental"]
+      "features": [ "sdl3-binding", "opengl3-binding", "docking-experimental" ]
     }
   ]
 }
