@@ -16,6 +16,11 @@ public:
 
     bool LoadModel(const std::string& path);
 
+    void NewScene();
+	bool SaveScene(const std::string& path = {});
+	bool LoadScene(const std::string& path);
+	const std::string& GetCurrentScenePath() const { return currentScenePath; }
+
     GameObject& CreatePrimitive(Primitives::Type type);
     GameObject& CreateEmpty(GameObject* parent = nullptr, std::string name = "GameObject");
 
@@ -38,4 +43,5 @@ private:
     // Se crea aquí y no en Init() para que GetRoot() sea siempre válido
     std::unique_ptr<GameObject> root = std::make_unique<GameObject>("Root");
     GameObject* selected = nullptr;
+    std::string currentScenePath;
 };

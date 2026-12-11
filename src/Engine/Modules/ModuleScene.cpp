@@ -17,8 +17,7 @@
 #include "Scene/TextureComponent.h"
 #include "Scene/Transform.h"
 #include "Core/FileSystem.h"
-
-//#include "Scene/SceneSerializer.h" // SAVE/LOAD TESTING
+#include "Scene/SceneSerializer.h"
 
 namespace {
     bool HasExtension(const std::string& path, const std::string& extension)
@@ -145,8 +144,10 @@ UpdateStatus ModuleScene::Update()
             LoadModel(file);
         else if (IsTextureFile(file))
             ApplyTexture(file);
+        else if (HasExtension(file, ".scene"))
+            LoadScene(file);
         else
-            LOG("Dropped file ignored (only .fbx, .png and .dds): %s", file.c_str());
+            LOG("Dropped file ignored (only .fbx, .scene and textures): %s", file.c_str());
     }
 
 	// SAVE/LOAD TESTING
@@ -189,6 +190,46 @@ bool ModuleScene::LoadModel(const std::string& path)
     ExpandBounds(model, modelBounds);
     if (modelBounds.IsValid())
         app.GetCamera().FocusOn(modelBounds);
+    return true;
+}
+
+void ModuleScene::NewScene()
+{
+	selected = nullptr;
+	root = std::make_unique<GameObject>("Root");
+	currentScenePath.clear();
+	LOG("New empty scene created");
+}
+
+bool ModuleScene::SaveScene(const std::string& path)
+{
+	const std::string targetPath = path.empty() ? currentScenePath : FileSystem::NormalizePath(path);
+	if (targetPath.empty()) {
+		LOG_WARNING("Cannot save scene: no file path specified");
+		return false;
+	}
+
+	if (!SceneSerializer::SaveToFile(targetPath, *root))
+		return false;
+
+	currentScenePath = targetPath;
+	return true;
+}
+
+bool ModuleScene::LoadScene(const std::string& path)
+{
+	const std::string normalizedPath = FileSystem::NormalizePath(path);
+	std::unique_ptr<GameObject> loadedRoot;
+	if (!SceneSerializer::LoadFromFile(normalizedPath, loadedRoot))
+		return false;
+
+	selected = nullptr;
+	root = std::move(loadedRoot);
+	currentScenePath = normalizedPath;
+
+    AABB bounds;
+    if (GetBounds(bounds))
+		app.GetCamera().FocusOn(bounds);
     return true;
 }
 
