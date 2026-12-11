@@ -9,6 +9,13 @@
 
 namespace FBXLoader {
 
+	struct MeshData {
+		std::string name;
+		std::vector<Mesh::Vertex> vertices;
+		std::vector<unsigned int> indices;
+		std::string texturePath;
+	};
+
     struct Node {
         std::string name;
         glm::vec3 position{ 0.0f };
@@ -21,4 +28,5 @@ namespace FBXLoader {
     void Init();
     void CleanUp();
     bool Load(const std::string& path, Node& outRoot);
+	bool LoadMeshData(const std::string& path, std::vector<MeshData>& outMeshes);
 }

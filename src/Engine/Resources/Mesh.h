@@ -32,6 +32,14 @@ public:
     void SetTexturePath(std::string path) { texturePath = std::move(path); }
     const std::string& GetTexturePath() const { return texturePath; }
 
+    void SetSource(std::string path, int index = -1)
+    {
+		sourcePath = std::move(path);
+		sourceIndex = index;
+    }
+	const std::string& GetSourcePath() const { return sourcePath; }
+	int GetSourceIndex() const { return sourceIndex; }
+
 private:
     void Upload();
     void Release();
@@ -44,4 +52,6 @@ private:
     unsigned int ebo = 0;
 	AABB bounds;
     std::string texturePath;
+    std::string sourcePath;
+	int sourceIndex = -1;
 };

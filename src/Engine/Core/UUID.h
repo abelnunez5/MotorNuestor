@@ -1,3 +1,5 @@
+#pragma once
+
 #include <cstdint>
 
 using UUID = uint64_t;

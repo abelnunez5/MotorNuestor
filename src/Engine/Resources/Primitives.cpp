@@ -146,6 +146,17 @@ const char* Primitives::Name(Type type)
     return "Primitive";
 }
 
+bool Primitives::TryFromName(const std::string& name, Type& outType)
+{
+	for (Type type : kAll) {
+		if (name == Name(type)) {
+			outType = type;
+			return true;
+		}
+	}
+	return false;
+}
+
 Mesh Primitives::Create(Type type)
 {
     Vertices vertices;
@@ -157,6 +168,7 @@ Mesh Primitives::Create(Type type)
     case Type::Plane:    BuildPlane(vertices, indices);    break;
     case Type::Cylinder: BuildCylinder(vertices, indices); break;
     }
-
-    return Mesh(Name(type), std::move(vertices), std::move(indices));
+	Mesh mesh(Name(type), std::move(vertices), std::move(indices));
+    mesh.SetSource(std::string("primitive:") + Name(type), -1);
+    return mesh;
 }

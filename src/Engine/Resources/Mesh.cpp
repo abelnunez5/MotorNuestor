@@ -16,7 +16,9 @@ Mesh::~Mesh() { Release(); }
 Mesh::Mesh(Mesh&& o) noexcept
     : name(std::move(o.name)), vertices(std::move(o.vertices)), indices(std::move(o.indices)),
     vbo(std::exchange(o.vbo, 0)), ebo(std::exchange(o.ebo, 0)),
-    bounds(o.bounds), texturePath(std::move(o.texturePath)) {
+    bounds(o.bounds), texturePath(std::move(o.texturePath)),
+	sourcePath(std::move(o.sourcePath)), sourceIndex(std::exchange(o.sourceIndex, -1))
+{
 }
 
 Mesh& Mesh::operator=(Mesh&& o) noexcept
@@ -30,6 +32,8 @@ Mesh& Mesh::operator=(Mesh&& o) noexcept
         ebo = std::exchange(o.ebo, 0);
         bounds = o.bounds;
         texturePath = std::move(o.texturePath);
+		sourcePath = std::move(o.sourcePath);
+		sourceIndex = std::exchange(o.sourceIndex, -1);
     }
     return *this;
 }

@@ -25,7 +25,7 @@ bool GameObject::IsActiveInHierarchy() const
 
 GameObject& GameObject::AddChild(std::string childName, UUID id)
 {
-    children.push_back(std::make_unique<GameObject>(std::move(childName), this));
+    children.push_back(std::make_unique<GameObject>(std::move(childName), this, id));
     return *children.back();
 }
 

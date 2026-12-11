@@ -18,6 +18,8 @@
 #include "Scene/Transform.h"
 #include "Core/FileSystem.h"
 
+//#include "Scene/SceneSerializer.h" // SAVE/LOAD TESTING
+
 namespace {
     bool HasExtension(const std::string& path, const std::string& extension)
     {
@@ -146,6 +148,21 @@ UpdateStatus ModuleScene::Update()
         else
             LOG("Dropped file ignored (only .fbx, .png and .dds): %s", file.c_str());
     }
+
+	// SAVE/LOAD TESTING
+    /*
+    if (app.GetInput().GetKey(SDL_SCANCODE_F5) == KeyState::Down) {
+        SceneSerializer::SaveToFile("Assets/test_scene.json", *root);
+    }
+    if (app.GetInput().GetKey(SDL_SCANCODE_F6) == KeyState::Down) {
+        std::unique_ptr<GameObject> loadedRoot;
+        if (SceneSerializer::LoadFromFile("Assets/test_scene.json", loadedRoot)) {
+            selected = nullptr;
+            root = std::move(loadedRoot);
+        }
+    }
+    */
+
     return UpdateStatus::Continue;
 }
 
