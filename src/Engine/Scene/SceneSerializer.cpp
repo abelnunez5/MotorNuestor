@@ -14,6 +14,7 @@
 #include "Importers/FBXLoader.h"
 #include "Importers/TextureImporter.h"
 #include "Resources/Primitives.h"
+#include "Scene/CameraComponent.h"
 #include "Scene/GameObject.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
@@ -92,6 +93,16 @@ namespace {
 			components.push_back(std::move(comp));
 		}
 
+		if (const CameraComponent* camComp = node.GetComponent<CameraComponent>()) {
+			nlohmann::json comp;
+			comp["Type"] = "Camera";
+			comp["Active"] = camComp->IsActive();
+			comp["FovY"] = camComp->GetFovY();
+			comp["NearPlane"] = camComp->GetNearPlane();
+			comp["FarPlane"] = camComp->GetFarPlane();
+			components.push_back(std::move(comp));
+		}
+
 		obj["Components"] = std::move(components);
 		outArray.push_back(std::move(obj));
 
@@ -166,6 +177,15 @@ namespace {
 			if (std::shared_ptr<Texture> texture = TextureImporter::Load(path))
 				created.SetTexture(std::move(texture));	
 		}
+	}
+
+	void DeserializeCameraComponent(GameObject& target, const nlohmann::json& comp)
+	{
+		CameraComponent& created = target.AddComponent<CameraComponent>();
+		created.SetActive(comp.value("Active", true));
+		created.SetFovY(comp.value("FovY", created.GetFovY()));
+		created.SetNearPlane(comp.value("NearPlane", created.GetNearPlane()));
+		created.SetFarPlane(comp.value("FarPlane", created.GetFarPlane()));
 	}
 }
 
@@ -245,6 +265,8 @@ bool SceneSerializer::Deserialize(const nlohmann::json& data, std::unique_ptr<Ga
 					DeserializeMeshComponent(*current, comp, fbxCache);
 				else if (type == "Texture")
 					DeserializeTextureComponent(*current, comp);
+				else if (type == "Camera")
+					DeserializeCameraComponent(*current, comp);
 			}
 		}
 	}

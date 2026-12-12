@@ -10,6 +10,7 @@
 #include "Modules/ModuleInput.h"
 #include "Modules/ModuleScene.h"
 #include "Modules/ModuleWindow.h"
+#include "Scene/Transform.h"
 
 namespace {
 
@@ -23,6 +24,12 @@ namespace {
         return state == KeyState::Down || state == KeyState::Held;
     }
 
+}
+
+bool ModuleCamera::Init()
+{
+    SyncTransform();
+    return true;
 }
 
 UpdateStatus ModuleCamera::Update()
@@ -64,6 +71,7 @@ UpdateStatus ModuleCamera::Update()
         break;
     }
 
+    SyncTransform();
     viewportHovered = false;
     return UpdateStatus::Continue;
 }
@@ -76,12 +84,13 @@ void ModuleCamera::CleanUp()
 
 glm::mat4 ModuleCamera::ViewMatrix() const
 {
-    return glm::lookAt(position, position + Forward(), kWorldUp);
+    return component.ViewMatrix();
 }
 
-glm::mat4 ModuleCamera::ProjectionMatrix(float aspect) const
+glm::mat4 ModuleCamera::ProjectionMatrix(float aspect)
 {
-    return glm::perspective(glm::radians(fovY), aspect, nearPlane, farPlane);
+    component.SetAspect(aspect);
+    return component.ProjectionMatrix();
 }
 
 void ModuleCamera::FocusOn(const AABB& bounds)
@@ -92,12 +101,13 @@ void ModuleCamera::FocusOn(const AABB& bounds)
     const glm::vec3 center = bounds.Center();
     const float radius = std::max(bounds.Radius(), 0.01f);
 
-    distance = radius / std::sin(glm::radians(fovY) * 0.5f) * 1.1f;
+    distance = radius / std::sin(glm::radians(component.GetFovY()) * 0.5f) * 1.1f;
     position = center - Forward() * distance;
     pivot = center;
 
     moveSpeed = std::clamp(radius, 1.0f, 1000.0f);
-    farPlane = std::max(1000.0f, (distance + radius) * 4.0f);
+    component.SetFarPlane(std::max(1000.0f, (distance + radius) * 4.0f));
+    SyncTransform();
 }
 
 glm::vec3 ModuleCamera::Forward() const
@@ -182,4 +192,11 @@ void ModuleCamera::FocusOnSelection()
     AABB bounds;
     if (app.GetScene().GetBounds(bounds))
         FocusOn(bounds);
+}
+
+void ModuleCamera::SyncTransform()
+{
+    Transform& transform = cameraObject.GetTransform();
+    transform.SetPosition(position);
+    transform.SetRotation(glm::angleAxis(glm::radians(-yaw), kWorldUp) * glm::angleAxis(glm::radians(pitch), glm::vec3(1.0f, 0.0f, 0.0f)));
 }

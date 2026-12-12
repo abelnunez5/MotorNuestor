@@ -81,7 +81,7 @@ UpdateStatus ModuleRenderer::PostUpdate()
         return UpdateStatus::Continue;
 
     const float aspect = static_cast<float>(sceneBuffer.Width()) / static_cast<float>(sceneBuffer.Height());
-    const ModuleCamera& camera = app.GetCamera();
+    ModuleCamera& camera = app.GetCamera();
 
     sceneBuffer.Bind();
     glClearColor(settings.clearColor[0], settings.clearColor[1], settings.clearColor[2], 1.0f);
