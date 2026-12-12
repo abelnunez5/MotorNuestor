@@ -7,6 +7,7 @@
 
 #include "Core/Application.h"
 #include "Modules/ModuleScene.h"
+#include "Scene/CameraComponent.h"
 #include "Scene/Component.h"
 #include "Scene/GameObject.h"
 #include "Scene/MeshComponent.h"
@@ -63,8 +64,22 @@ void PanelInspector::DrawContent()
     if (TextureComponent* textureComponent = selected->GetComponent<TextureComponent>())
         DrawTextureSection(*textureComponent, pendingDelete);
 
+    if (CameraComponent* camera = selected->GetComponent<CameraComponent>())
+        DrawCameraSection(*camera, pendingDelete);
+
     if (pendingDelete)
         selected->RemoveComponent(*pendingDelete);
+
+    ImGui::Separator();
+    if (ImGui::Button("Add Component", ImVec2(-1.0f, 0.0f)))
+        ImGui::OpenPopup("AddComponentPopup");
+
+    if (ImGui::BeginPopup("AddComponentPopup")) {
+        const bool hasCamera = selected->GetComponent<CameraComponent>() != nullptr;
+        if (ImGui::MenuItem("Camera", nullptr, false, !hasCamera))
+            selected->AddComponent<CameraComponent>();
+        ImGui::EndPopup();
+    }
 }
 
 void PanelInspector::DrawTransformSection(Transform& transform)
@@ -166,4 +181,33 @@ void PanelInspector::DrawTextureSection(TextureComponent& component, Component*&
     }
 
 	ImGui::EndDisabled();
+}
+
+void PanelInspector::DrawCameraSection(CameraComponent& camera, Component*& pendingDelete)
+{
+    if (!ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
+        return;
+
+    bool active = camera.IsActive();
+    if (ImGui::Checkbox("Active##Camera", &active))
+        camera.SetActive(active);
+    ImGui::SameLine();
+
+    if (DrawDeleteComponentButton("Delete Component##Camera")) {
+        pendingDelete = &camera;
+        return;
+    }
+
+    float fov = camera.GetFovY();
+    if (ImGui::SliderFloat("Field of view", &fov, 10.0f, 150.0f, "%.1f"))
+        camera.SetFovY(fov);
+
+    float nearPlane = camera.GetNearPlane();
+    float farPlane = camera.GetFarPlane();
+    if (ImGui::DragFloat("Near plane", &nearPlane, 0.01f, 0.01f, farPlane - 0.01f, "%.2f"))
+        camera.SetNearPlane(nearPlane);
+    if (ImGui::DragFloat("Far plane", &farPlane, 1.0f, nearPlane + 0.01f, 10000.0f, "%.1f"))
+        camera.SetFarPlane(farPlane);
+
+    ImGui::Text("Aspect ratio: %.2f", camera.GetAspect());
 }
