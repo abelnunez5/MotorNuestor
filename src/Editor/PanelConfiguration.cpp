@@ -82,8 +82,21 @@ void PanelConfiguration::DrawApplication()
     std::snprintf(overlay, sizeof(overlay), "FPS: %.1f (average %.1f)", Time::FPS(), Average(fps, count));
     ImGui::PlotLines("##fps", fps, count, offset, overlay, 0.0f, std::max(Maximum(fps, count) * 1.2f, 1.0f), ImVec2(0.0f, 70.0f));
 
-    std::snprintf(overlay, sizeof(overlay), "Frame time: %.2f ms", Time::DeltaTime() * 1000.0f);
+    std::snprintf(overlay, sizeof(overlay), "Frame time: %.2f ms", Time::RealDeltaTime() * 1000.0f);
     ImGui::PlotLines("##frametime", frameTime, count, offset, overlay, 0.0f, std::max(Maximum(frameTime, count) * 1.2f, 1.0f), ImVec2(0.0f, 70.0f));
+
+    ImGui::Separator();
+	ImGui::Text("Real time: %.2f s", Time::RealTimeSinceStartup());
+
+    const char* stateLabel = "Stopped";
+    if (Time::IsPlaying())
+        stateLabel = "Playing";
+    else if (Time::IsPaused())
+        stateLabel = "Paused";
+
+    ImGui::Text("Game State: %s", stateLabel);   
+	ImGui::Text("Game time: %.2f s (frames: %llu)", Time::GameTime(), static_cast<unsigned long long>(Time::GameFrameCount()));
+    ImGui::Text("Game delta: %.2f ms | Scale: %.2fx", Time::DeltaTime() * 1000.0f, Time::TimeScale());
 }
 
 void PanelConfiguration::DrawWindow()

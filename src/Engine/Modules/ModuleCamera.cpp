@@ -154,7 +154,7 @@ void ModuleCamera::UpdateFly(const ModuleInput& input)
     if (glm::length(direction) > 0.0f) {
         const bool shift = IsPressed(input.GetKey(SDL_SCANCODE_LSHIFT)) || IsPressed(input.GetKey(SDL_SCANCODE_RSHIFT));
         const float speed = moveSpeed * (shift ? 2.0f : 1.0f);
-        position += glm::normalize(direction) * speed * Time::DeltaTime();
+        position += glm::normalize(direction) * speed * Time::RealDeltaTime();
     }
 }
 
