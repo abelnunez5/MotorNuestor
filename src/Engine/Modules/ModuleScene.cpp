@@ -104,11 +104,8 @@ namespace {
     // Bounds en mundo de un GameObject y todos sus descendientes
     void ExpandBounds(const GameObject& gameObject, AABB& bounds)
     {
-        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>()) {
-            const glm::mat4 world = gameObject.GetTransform().WorldMatrix();
-            for (const Mesh::Vertex& vertex : meshComponent->GetMesh().GetVertices())
-                bounds.Expand(glm::vec3(world * glm::vec4(vertex.position[0], vertex.position[1], vertex.position[2], 1.0f)));
-        }
+        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>())
+            bounds.Expand(meshComponent->GetWorldBounds());
         for (const auto& child : gameObject.GetChildren())
             ExpandBounds(*child, bounds);
     }

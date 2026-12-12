@@ -5,6 +5,8 @@
 #include "Resources/Mesh.h"
 #include "Resources/NormalLines.h"
 #include "Scene/Component.h"
+#include "Scene/GameObject.h"
+#include "Scene/Transform.h"
 
 class MeshComponent : public Component {
 public:
@@ -17,6 +19,7 @@ public:
     }
 
     const Mesh& GetMesh() const { return mesh; }
+    AABB GetWorldBounds() const { return mesh.GetBounds().Transformed(GetOwner().GetTransform().WorldMatrix()); }
 
     bool ShowVertexNormals() const { return showVertexNormals; }
     void SetShowVertexNormals(bool enabled) { showVertexNormals = enabled; }

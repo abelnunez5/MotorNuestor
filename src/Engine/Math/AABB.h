@@ -43,4 +43,18 @@ struct AABB
 	{
 		return glm::length(Size()) * 0.5f;
 	}
+
+	AABB Transformed(const glm::mat4& matrix) const
+	{
+		AABB result;
+		if (!IsValid())
+			return result;
+
+		for (int i = 0; i < 8; ++i)
+		{
+			const glm::vec3 corner((i & 1) ? max.x : min.x, (i & 2) ? max.y : min.y, (i & 4) ? max.z : min.z);
+			result.Expand(glm::vec3(matrix * glm::vec4(corner, 1.0f)));
+		}
+		return result;
+	}
 };

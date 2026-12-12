@@ -7,6 +7,7 @@
 #include "Modules/ModuleCamera.h"
 #include "Modules/ModuleScene.h"
 #include "Modules/ModuleWindow.h"
+#include "Resources/DebugDraw.h"
 #include "Scene/GameObject.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
@@ -20,6 +21,18 @@ namespace {
             glEnable(capability);
         else
             glDisable(capability);
+    }
+
+    void DrawBounds(const GameObject& gameObject)
+    {
+        if (!gameObject.IsActive())
+            return;
+
+        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>())
+            DebugDraw::Box(meshComponent->GetWorldBounds(), glm::vec3(0.2f, 0.9f, 0.3f));
+
+        for (const auto& child : gameObject.GetChildren())
+            DrawBounds(*child);
     }
 
     // El transform local de cada nodo se apila sobre el del padre
@@ -103,6 +116,13 @@ UpdateStatus ModuleRenderer::PostUpdate()
 
     glColor3f(1.0f, 1.0f, 1.0f);
     DrawGameObject(app.GetScene().GetRoot(), settings);
+
+    if (settings.showAABBs) {
+        glDisable(GL_LIGHTING);
+        glDisable(GL_TEXTURE_2D);
+        DrawBounds(app.GetScene().GetRoot());
+        glColor3f(1.0f, 1.0f, 1.0f);
+    }
 
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     sceneBuffer.Unbind();

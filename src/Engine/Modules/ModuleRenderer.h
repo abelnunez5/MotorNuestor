@@ -13,6 +13,7 @@ public:
         bool lighting = true;
         bool textures = true;
         bool showGrid = true;
+        bool showAABBs = false;
         float clearColor[3] = { 0.1f, 0.1f, 0.1f };
     };
 

@@ -144,6 +144,7 @@ void PanelConfiguration::DrawRenderer()
     ImGui::Checkbox("Lighting", &settings.lighting);
     ImGui::Checkbox("Textures", &settings.textures);
     ImGui::Checkbox("Grid", &settings.showGrid);
+    ImGui::Checkbox("Show AABBs", &settings.showAABBs);
     ImGui::ColorEdit3("Background", settings.clearColor);
 }
 
