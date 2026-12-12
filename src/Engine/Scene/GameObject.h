@@ -23,6 +23,8 @@ public:
 	bool IsActiveInHierarchy() const;
 	void SetActive(bool enabled) { active = enabled; }
 
+	void Update(float dt);
+
 	bool IsStatic() const { return isStatic; }
 	void SetStatic(bool value) { isStatic = value; }
 

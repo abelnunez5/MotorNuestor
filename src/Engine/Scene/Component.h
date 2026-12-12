@@ -16,6 +16,8 @@ public:
 	bool IsActive() const { return active; }
 	void SetActive(bool enabled) { active = enabled; }
 
+    virtual void Update(float /*dt*/) {};
+
 protected:
     Component(GameObject& owner, Type type) : owner(owner), type(type) {}
 

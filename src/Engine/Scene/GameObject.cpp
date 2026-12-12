@@ -23,6 +23,21 @@ bool GameObject::IsActiveInHierarchy() const
 	return true;
 }
 
+void GameObject::Update(float dt)
+{
+	if (!active)
+		return;
+
+	for (const auto& component : components)
+    {
+        if (component->IsActive())
+            component->Update(dt);
+    }
+
+	for (const auto& child : children)
+		child->Update(dt);
+}
+
 GameObject& GameObject::AddChild(std::string childName, UUID id)
 {
     children.push_back(std::make_unique<GameObject>(std::move(childName), this, id));

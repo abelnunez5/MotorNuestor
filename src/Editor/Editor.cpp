@@ -15,6 +15,7 @@
 #include "PanelHierarchy.h"
 #include "PanelInspector.h"
 #include "PanelConfiguration.h"
+#include "PanelToolbar.h"
 #include "DockLayout.h"
 
 bool Editor::Init()
@@ -50,6 +51,7 @@ bool Editor::Init()
         ImGui_ImplSDL3_ProcessEvent(&event);
     });
 
+    panels.push_back(std::make_unique<PanelToolbar>(app));
     panels.push_back(std::make_unique<PanelScene>(app));
     panels.push_back(std::make_unique<PanelConsole>());
     panels.push_back(std::make_unique<PanelHierarchy>(app));

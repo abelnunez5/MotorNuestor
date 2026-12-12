@@ -1,6 +1,9 @@
 #pragma once
 #include <memory>
 #include <string>
+
+#include <nlohmann/json.hpp>
+
 #include "Core/Module.h"
 #include "Math/AABB.h"
 #include "Resources/Primitives.h"
@@ -20,6 +23,11 @@ public:
 	bool SaveScene(const std::string& path = {});
 	bool LoadScene(const std::string& path);
 	const std::string& GetCurrentScenePath() const { return currentScenePath; }
+
+	void Play();
+	void Pause();
+	void Stop();
+	void Step();
 
     GameObject& CreatePrimitive(Primitives::Type type);
     GameObject& CreateEmpty(GameObject* parent = nullptr, std::string name = "GameObject");
@@ -44,4 +52,7 @@ private:
     std::unique_ptr<GameObject> root = std::make_unique<GameObject>("Root");
     GameObject* selected = nullptr;
     std::string currentScenePath;
+
+	nlohmann::json playModeSnapshot;
+	bool hasPlayModeSnapshot = false;
 };

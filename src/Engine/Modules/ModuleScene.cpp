@@ -11,6 +11,7 @@
 #include "Importers/TextureImporter.h"
 #include "Core/Log.h"
 #include "Core/Application.h"
+#include "Core/Time.h"
 #include "Modules/ModuleCamera.h"
 #include "Modules/ModuleInput.h"
 #include "Scene/MeshComponent.h"
@@ -164,12 +165,17 @@ UpdateStatus ModuleScene::Update()
     }
     */
 
+	if (const float gameDt = Time::DeltaTime(); gameDt > 0.0f)
+		root->Update(gameDt);
+
     return UpdateStatus::Continue;
 }
 
 void ModuleScene::CleanUp()
 {
     // Hay que liberar los buffers y texturas antes de que ModuleWindow destruya el contexto GL.
+    playModeSnapshot.clear();
+	hasPlayModeSnapshot = false;
     selected = nullptr;
     root.reset();
     TextureImporter::CleanUp();
@@ -195,6 +201,11 @@ bool ModuleScene::LoadModel(const std::string& path)
 
 void ModuleScene::NewScene()
 {
+    if (!Time::IsStopped())
+		Time::Stop();
+	playModeSnapshot.clear();
+	hasPlayModeSnapshot = false;
+
 	selected = nullptr;
 	root = std::make_unique<GameObject>("Root");
 	currentScenePath.clear();
@@ -222,6 +233,11 @@ bool ModuleScene::LoadScene(const std::string& path)
 	std::unique_ptr<GameObject> loadedRoot;
 	if (!SceneSerializer::LoadFromFile(normalizedPath, loadedRoot))
 		return false;
+
+    if (!Time::IsStopped())
+		Time::Stop();
+	playModeSnapshot.clear();
+	hasPlayModeSnapshot = false;
 
 	selected = nullptr;
 	root = std::move(loadedRoot);
@@ -289,3 +305,90 @@ bool ModuleScene::DestroyGameObject(GameObject& gameObject)
 
     return gameObject.GetParent()->RemoveChild(gameObject);
 }
+
+void ModuleScene::Play()
+{
+	if (Time::IsStopped())
+    {
+		playModeSnapshot = SceneSerializer::Serialize(*root);
+		hasPlayModeSnapshot = true;
+        Time::Play();
+        LOG("Simulation started (scene snapshot saved)");
+    }
+	else if (Time::IsPaused())
+	{
+        if (hasPlayModeSnapshot)
+        {
+            std::unique_ptr<GameObject> restoredRoot;
+            if (SceneSerializer::Deserialize(playModeSnapshot, restoredRoot))
+            {
+                selected = nullptr;
+                root = std::move(restoredRoot);
+            }
+            else
+            {
+                LOG_WARNING("Failed to restore scene snapshot when restarting simulation");
+            }
+        }
+        else
+        {
+            playModeSnapshot = SceneSerializer::Serialize(*root);
+            hasPlayModeSnapshot = true;
+        }
+        
+        Time::Stop();
+        Time::Play();
+        LOG("Simulation restarted from initial state");
+	}
+}
+
+void ModuleScene::Pause()
+{
+    if (Time::IsPlaying())
+    {
+        Time::Pause();
+        LOG("Simulation paused");
+    }
+    else if (Time::IsPaused())
+    {
+		Time::Resume();
+		LOG("Simulation resumed");
+    }
+}
+
+void ModuleScene::Stop()
+{
+    if (Time::IsStopped())
+        return;
+
+	Time::Stop();
+
+    
+    if (hasPlayModeSnapshot)
+    {
+		std::unique_ptr<GameObject> restoredRoot;
+		if (SceneSerializer::Deserialize(playModeSnapshot, restoredRoot))
+		{
+            selected = nullptr;
+			root = std::move(restoredRoot);
+			LOG("Simulation stopped (initial scene state restored)");
+		}
+        else
+        {
+            LOG_WARNING("Failed to restore scene snapshot after stopping simulation");
+        }
+		playModeSnapshot.clear();
+		hasPlayModeSnapshot = false;
+	}
+}
+
+void ModuleScene::Step()
+{
+	if (Time::IsStopped())
+	{
+		playModeSnapshot = SceneSerializer::Serialize(*root);
+		hasPlayModeSnapshot = true;
+		LOG_WARNING("Simulation stepped from stopped state (scene snapshot saved)");
+	}
+	Time::Step();
+}   

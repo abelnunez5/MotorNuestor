@@ -10,6 +10,8 @@
 #include "Core/EngineInfo.h"
 #include "Core/FileSystem.h"
 #include "Core/Log.h"
+#include "Core/Time.h"
+
 #include "Modules/ModuleScene.h"
 #include "Resources/Primitives.h"
 
@@ -214,7 +216,9 @@ void MainMenuBar::Draw(Application& app, const std::vector<std::unique_ptr<Panel
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Save Scene")) 
+            const bool canSave = Time::IsStopped();
+
+            if (ImGui::MenuItem("Save Scene", nullptr, false, canSave)) 
             {
                 if (!scene.GetCurrentScenePath().empty()) 
                 {
@@ -227,7 +231,7 @@ void MainMenuBar::Draw(Application& app, const std::vector<std::unique_ptr<Panel
                 }
             }
 
-            if (ImGui::MenuItem("Save Scene As...")) 
+            if (ImGui::MenuItem("Save Scene As...", nullptr, false, canSave)) 
             {
                 const std::string& current = scene.GetCurrentScenePath();
                 std::snprintf(state.savePath, sizeof(state.savePath), "%s",

@@ -82,7 +82,7 @@ float Time::RealTimeSinceStartup() { return realTimeSinceStartup; }
 float Time::FPS() { return fps; }
 uint64_t Time::FrameCount() { return frameCount; }
 
-float Time::DeltaTime() { return realDeltaTime; }
+float Time::DeltaTime() { return gameDeltaTime; }
 float Time::GameTime() { return gameTime; }
 uint64_t Time::GameFrameCount() { return gameFrameCount; }
 
