@@ -5,6 +5,7 @@
 #include "Core/Application.h"
 #include "Modules/ModuleCamera.h"
 #include "Modules/ModuleRenderer.h"
+#include "Modules/ModuleScene.h"
 
 void PanelScene::BeforeBegin()
 {
@@ -29,4 +30,14 @@ void PanelScene::DrawContent()
 
     const bool hovered = ImGui::IsItemHovered() && !ImGui::GetIO().WantTextInput;
     app.GetCamera().SetViewportHovered(hovered);
+
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::GetIO().KeyAlt) {
+        const ImVec2 imageMin = ImGui::GetItemRectMin();
+        const ImVec2 mouse = ImGui::GetMousePos();
+        const float ndcX = (mouse.x - imageMin.x) / available.x * 2.0f - 1.0f;
+        const float ndcY = 1.0f - (mouse.y - imageMin.y) / available.y * 2.0f;
+
+        ModuleScene& scene = app.GetScene();
+        scene.Select(scene.Pick(app.GetCamera().ScreenRay(ndcX, ndcY)));
+    }
 }

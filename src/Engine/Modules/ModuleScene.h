@@ -6,6 +6,7 @@
 
 #include "Core/Module.h"
 #include "Math/AABB.h"
+#include "Math/Ray.h"
 #include "Resources/Primitives.h"
 #include "Scene/GameObject.h"
 
@@ -47,11 +48,20 @@ public:
     // Bounds en mundo del GameObject seleccionado, o de toda la escena si no hay selección (lo usa la cámara)
     bool GetBounds(AABB& out) const;
 
+    GameObject* Pick(const Ray& ray);
+    bool HasPickRay() const { return hasPickRay; }
+    const Ray& GetPickRay() const { return pickRay; }
+    float GetPickDistance() const { return pickDistance; }
+
 private:
     // Se crea aquí y no en Init() para que GetRoot() sea siempre válido
     std::unique_ptr<GameObject> root = std::make_unique<GameObject>("Root");
     GameObject* selected = nullptr;
     std::string currentScenePath;
+
+    Ray pickRay;
+    float pickDistance = 0.0f;
+    bool hasPickRay = false;
 
 	nlohmann::json playModeSnapshot;
 	bool hasPlayModeSnapshot = false;

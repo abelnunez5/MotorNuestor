@@ -51,6 +51,22 @@ namespace {
             DrawCameraFrustums(*child);
     }
 
+    void DrawHighlight(const GameObject& gameObject)
+    {
+        if (!gameObject.IsActive())
+            return;
+
+        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>(); meshComponent && meshComponent->IsActive()) {
+            glPushMatrix();
+            glMultMatrixf(glm::value_ptr(gameObject.GetTransform().WorldMatrix()));
+            meshComponent->GetMesh().Draw();
+            glPopMatrix();
+        }
+
+        for (const auto& child : gameObject.GetChildren())
+            DrawHighlight(*child);
+    }
+
     void DrawBounds(const GameObject& gameObject, const Frustum& frustum)
     {
         if (!gameObject.IsActive())
@@ -166,6 +182,21 @@ UpdateStatus ModuleRenderer::PostUpdate()
     if (settings.showAABBs)
         DrawBounds(app.GetScene().GetRoot(), frustum);
     DrawCameraFrustums(app.GetScene().GetRoot());
+
+    const ModuleScene& scene = app.GetScene();
+    if (const GameObject* selected = scene.GetSelected()) {
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        glEnable(GL_POLYGON_OFFSET_LINE);
+        glPolygonOffset(-1.0f, -1.0f);
+        glColor3f(1.0f, 0.6f, 0.1f);
+        DrawHighlight(*selected);
+        glDisable(GL_POLYGON_OFFSET_LINE);
+    }
+
+    if (settings.showPickRay && scene.HasPickRay()) {
+        const Ray& ray = scene.GetPickRay();
+        DebugDraw::Line(ray.origin, ray.PointAt(scene.GetPickDistance()), glm::vec3(1.0f, 0.2f, 0.9f));
+    }
     glColor3f(1.0f, 1.0f, 1.0f);
 
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);

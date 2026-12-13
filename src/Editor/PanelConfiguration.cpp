@@ -146,6 +146,7 @@ void PanelConfiguration::DrawRenderer()
     ImGui::Checkbox("Grid", &settings.showGrid);
     ImGui::Checkbox("Show AABBs", &settings.showAABBs);
     ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
+    ImGui::Checkbox("Show picking ray", &settings.showPickRay);
     const ModuleRenderer::Stats& stats = app.GetRenderer().GetStats();
     ImGui::Text("Meshes drawn: %d | culled: %d", stats.drawn, stats.culled);
     ImGui::ColorEdit3("Background", settings.clearColor);

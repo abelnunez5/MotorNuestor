@@ -4,6 +4,7 @@
 
 #include "Core/Module.h"
 #include "Math/AABB.h"
+#include "Math/Ray.h"
 #include "Scene/CameraComponent.h"
 #include "Scene/GameObject.h"
 
@@ -21,6 +22,7 @@ public:
     glm::mat4 ProjectionMatrix(float aspect);
 
     const CameraComponent& GetComponent() const { return component; }
+    Ray ScreenRay(float ndcX, float ndcY) const;
 
     void SetViewportHovered(bool hovered) { viewportHovered = hovered; }
 

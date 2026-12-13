@@ -93,6 +93,18 @@ glm::mat4 ModuleCamera::ProjectionMatrix(float aspect)
     return component.ProjectionMatrix();
 }
 
+Ray ModuleCamera::ScreenRay(float ndcX, float ndcY) const
+{
+    const glm::mat4 inverse = glm::inverse(component.ViewProjectionMatrix());
+    const glm::vec4 nearPoint = inverse * glm::vec4(ndcX, ndcY, -1.0f, 1.0f);
+    const glm::vec4 farPoint = inverse * glm::vec4(ndcX, ndcY, 1.0f, 1.0f);
+
+    Ray ray;
+    ray.origin = glm::vec3(nearPoint) / nearPoint.w;
+    ray.direction = glm::normalize(glm::vec3(farPoint) / farPoint.w - ray.origin);
+    return ray;
+}
+
 void ModuleCamera::FocusOn(const AABB& bounds)
 {
     if (!bounds.IsValid())

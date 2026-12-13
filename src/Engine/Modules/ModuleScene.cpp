@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <limits>
 #include <memory>
 
 #include <glm/glm.hpp>
@@ -108,6 +109,42 @@ namespace {
             bounds.Expand(meshComponent->GetWorldBounds());
         for (const auto& child : gameObject.GetChildren())
             ExpandBounds(*child, bounds);
+    }
+
+    void PickRecursive(GameObject& gameObject, const Ray& ray, GameObject*& closest, float& closestDistance)
+    {
+        if (!gameObject.IsActive())
+            return;
+
+        const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();
+        float boxDistance = 0.0f;
+        if (meshComponent && meshComponent->IsActive()
+            && ray.Intersects(meshComponent->GetWorldBounds(), boxDistance) && boxDistance < closestDistance) {
+            const glm::mat4 toLocal = glm::inverse(gameObject.GetTransform().WorldMatrix());
+            Ray localRay;
+            localRay.origin = glm::vec3(toLocal * glm::vec4(ray.origin, 1.0f));
+            localRay.direction = glm::vec3(toLocal * glm::vec4(ray.direction, 0.0f));
+
+            const Mesh& mesh = meshComponent->GetMesh();
+            const std::vector<Mesh::Vertex>& vertices = mesh.GetVertices();
+            const std::vector<unsigned int>& indices = mesh.GetIndices();
+            const auto position = [&vertices](unsigned int index) {
+                const Mesh::Vertex& vertex = vertices[index];
+                return glm::vec3(vertex.position[0], vertex.position[1], vertex.position[2]);
+            };
+
+            for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+                float distance = 0.0f;
+                if (localRay.Intersects(position(indices[i]), position(indices[i + 1]), position(indices[i + 2]), distance)
+                    && distance < closestDistance) {
+                    closestDistance = distance;
+                    closest = &gameObject;
+                }
+            }
+        }
+
+        for (const auto& child : gameObject.GetChildren())
+            PickRecursive(*child, ray, closest, closestDistance);
     }
 
     void ApplyTextureRecursive(GameObject& gameObject, const std::shared_ptr<Texture>& texture)
@@ -260,6 +297,18 @@ bool ModuleScene::GetBounds(AABB& out) const
     out = AABB{};
     ExpandBounds(selected ? *selected : *root, out);
     return out.IsValid();
+}
+
+GameObject* ModuleScene::Pick(const Ray& ray)
+{
+    GameObject* closest = nullptr;
+    float closestDistance = std::numeric_limits<float>::max();
+    PickRecursive(*root, ray, closest, closestDistance);
+
+    pickRay = ray;
+    pickDistance = closest ? closestDistance : app.GetCamera().GetFarPlane();
+    hasPickRay = true;
+    return closest;
 }
 
 GameObject& ModuleScene::CreatePrimitive(Primitives::Type type)
