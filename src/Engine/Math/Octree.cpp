@@ -28,6 +28,16 @@ void Octree::CollectNodeBounds(std::vector<AABB>& out) const
     CollectNodeBounds(*root, out);
 }
 
+void Octree::CollectIntersections(const Frustum& frustum, std::vector<GameObject*>& out) const
+{
+    CollectIntersections(*root, frustum, out);
+}
+
+void Octree::CollectIntersections(const Ray& ray, std::vector<GameObject*>& out) const
+{
+    CollectIntersections(*root, ray, out);
+}
+
 bool Octree::Contains(const AABB& outer, const AABB& inner)
 {
     return glm::all(glm::lessThanEqual(outer.min, inner.min)) && glm::all(glm::greaterThanEqual(outer.max, inner.max));
@@ -89,4 +99,33 @@ void Octree::CollectNodeBounds(const Node& node, std::vector<AABB>& out)
     if (!node.IsLeaf())
         for (const auto& child : node.children)
             CollectNodeBounds(*child, out);
+}
+
+void Octree::CollectIntersections(const Node& node, const Frustum& frustum, std::vector<GameObject*>& out)
+{
+    if (!frustum.Intersects(node.bounds))
+        return;
+
+    for (const Entry& entry : node.entries)
+        if (frustum.Intersects(entry.bounds))
+            out.push_back(entry.object);
+
+    if (!node.IsLeaf())
+        for (const auto& child : node.children)
+            CollectIntersections(*child, frustum, out);
+}
+
+void Octree::CollectIntersections(const Node& node, const Ray& ray, std::vector<GameObject*>& out)
+{
+    float distance = 0.0f;
+    if (!ray.Intersects(node.bounds, distance))
+        return;
+
+    for (const Entry& entry : node.entries)
+        if (ray.Intersects(entry.bounds, distance))
+            out.push_back(entry.object);
+
+    if (!node.IsLeaf())
+        for (const auto& child : node.children)
+            CollectIntersections(*child, ray, out);
 }

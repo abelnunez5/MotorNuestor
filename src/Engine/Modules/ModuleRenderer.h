@@ -16,6 +16,7 @@ public:
         bool showAABBs = false;
         bool frustumCulling = true;
         bool showPickRay = true;
+        bool showOctree = false;
         float clearColor[3] = { 0.1f, 0.1f, 0.1f };
     };
 

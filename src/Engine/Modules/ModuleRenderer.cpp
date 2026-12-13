@@ -1,6 +1,9 @@
 #include <glad/glad.h>
 #include "Modules/ModuleRenderer.h"
 
+#include <unordered_set>
+#include <vector>
+
 #include <glm/gtc/type_ptr.hpp>
 
 #include "Core/Application.h"
@@ -83,7 +86,20 @@ namespace {
     }
 
     // El transform local de cada nodo se apila sobre el del padre
-    void DrawGameObject(const GameObject& gameObject, const ModuleRenderer::Settings& settings, const Frustum& frustum, ModuleRenderer::Stats& stats)
+    struct CullingContext {
+        const Frustum& frustum;
+        const ModuleScene& scene;
+        const std::unordered_set<const GameObject*>& visibleStatics;
+
+        bool IsVisible(const GameObject& gameObject, const MeshComponent& meshComponent) const
+        {
+            if (scene.IsInOctree(gameObject))
+                return visibleStatics.count(&gameObject) > 0;
+            return frustum.Intersects(meshComponent.GetWorldBounds());
+        }
+    };
+
+    void DrawGameObject(const GameObject& gameObject, const ModuleRenderer::Settings& settings, const CullingContext& culling, ModuleRenderer::Stats& stats)
     {
         if (!gameObject.IsActive())
             return;
@@ -93,7 +109,7 @@ namespace {
         glMultMatrixf(glm::value_ptr(local));
 
         const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();
-        if (meshComponent && meshComponent->IsActive() && settings.frustumCulling && !frustum.Intersects(meshComponent->GetWorldBounds())) {
+        if (meshComponent && meshComponent->IsActive() && settings.frustumCulling && !culling.IsVisible(gameObject, *meshComponent)) {
             ++stats.culled;
             meshComponent = nullptr;
         }
@@ -118,7 +134,7 @@ namespace {
         }
 
         for (const auto& child : gameObject.GetChildren())
-            DrawGameObject(*child, settings, frustum, stats);
+            DrawGameObject(*child, settings, culling, stats);
 
         glPopMatrix();
     }
@@ -174,8 +190,14 @@ UpdateStatus ModuleRenderer::PostUpdate()
         DrawGrid();
 
     glColor3f(1.0f, 1.0f, 1.0f);
+    ModuleScene& scene = app.GetScene();
+    const Octree& octree = scene.GetStaticOctree();
+    std::vector<GameObject*> visibleList;
+    octree.CollectIntersections(frustum, visibleList);
+    const std::unordered_set<const GameObject*> visibleStatics(visibleList.begin(), visibleList.end());
+
     stats = Stats{};
-    DrawGameObject(app.GetScene().GetRoot(), settings, frustum, stats);
+    DrawGameObject(scene.GetRoot(), settings, CullingContext{ frustum, scene, visibleStatics }, stats);
 
     glDisable(GL_LIGHTING);
     glDisable(GL_TEXTURE_2D);
@@ -183,7 +205,12 @@ UpdateStatus ModuleRenderer::PostUpdate()
         DrawBounds(app.GetScene().GetRoot(), frustum);
     DrawCameraFrustums(app.GetScene().GetRoot());
 
-    const ModuleScene& scene = app.GetScene();
+    if (settings.showOctree) {
+        std::vector<AABB> nodes;
+        octree.CollectNodeBounds(nodes);
+        for (const AABB& node : nodes)
+            DebugDraw::Box(node, glm::vec3(0.2f, 0.8f, 0.9f));
+    }
     if (const GameObject* selected = scene.GetSelected()) {
         glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
         glEnable(GL_POLYGON_OFFSET_LINE);

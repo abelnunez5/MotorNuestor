@@ -80,6 +80,7 @@ namespace {
             : (node.name.empty() ? "Node" : node.name);
 
         GameObject& gameObject = parent.AddChild(std::move(objectName));
+        gameObject.SetStatic(true);
         Transform& transform = gameObject.GetTransform();
         transform.SetPosition(node.position);
         transform.SetRotation(node.rotation);
@@ -92,6 +93,7 @@ namespace {
             for (Mesh& mesh : node.meshes) {
                 const std::string subName = mesh.GetName().empty() ? "SubMesh" : mesh.GetName();
                 GameObject& subObject = gameObject.AddChild(subName);
+                subObject.SetStatic(true);
                 AttachMeshAndTexture(subObject, std::move(mesh), modelPath);
             }
         }
@@ -111,11 +113,8 @@ namespace {
             ExpandBounds(*child, bounds);
     }
 
-    void PickRecursive(GameObject& gameObject, const Ray& ray, GameObject*& closest, float& closestDistance)
+    void PickMesh(GameObject& gameObject, const Ray& ray, GameObject*& closest, float& closestDistance)
     {
-        if (!gameObject.IsActive())
-            return;
-
         const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();
         float boxDistance = 0.0f;
         if (meshComponent && meshComponent->IsActive()
@@ -142,9 +141,28 @@ namespace {
                 }
             }
         }
+    }
+
+    void PickDynamicRecursive(GameObject& gameObject, const Ray& ray, const std::unordered_set<const GameObject*>& inOctree,
+        GameObject*& closest, float& closestDistance)
+    {
+        if (!gameObject.IsActive())
+            return;
+
+        if (inOctree.count(&gameObject) == 0)
+            PickMesh(gameObject, ray, closest, closestDistance);
 
         for (const auto& child : gameObject.GetChildren())
-            PickRecursive(*child, ray, closest, closestDistance);
+            PickDynamicRecursive(*child, ray, inOctree, closest, closestDistance);
+    }
+
+    void CollectStaticMeshes(GameObject& gameObject, std::vector<std::pair<GameObject*, AABB>>& out)
+    {
+        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>(); meshComponent && gameObject.IsStatic())
+            out.emplace_back(&gameObject, meshComponent->GetWorldBounds());
+
+        for (const auto& child : gameObject.GetChildren())
+            CollectStaticMeshes(*child, out);
     }
 
     void ApplyTextureRecursive(GameObject& gameObject, const std::shared_ptr<Texture>& texture)
@@ -224,6 +242,7 @@ bool ModuleScene::LoadModel(const std::string& path)
 
 	const std::string modelName = std::filesystem::u8path(path).stem().u8string();
     GameObject& model = BuildHierarchyFromNode(*root, rootNode, path, modelName);
+    octreeDirty = true;
 	selected = &model;
 
     AABB modelBounds;
@@ -303,12 +322,45 @@ GameObject* ModuleScene::Pick(const Ray& ray)
 {
     GameObject* closest = nullptr;
     float closestDistance = std::numeric_limits<float>::max();
-    PickRecursive(*root, ray, closest, closestDistance);
+
+    std::vector<GameObject*> candidates;
+    GetStaticOctree().CollectIntersections(ray, candidates);
+    for (GameObject* candidate : candidates)
+        if (candidate->IsActiveInHierarchy())
+            PickMesh(*candidate, ray, closest, closestDistance);
+
+    PickDynamicRecursive(*root, ray, octreeObjects, closest, closestDistance);
 
     pickRay = ray;
     pickDistance = closest ? closestDistance : app.GetCamera().GetFarPlane();
     hasPickRay = true;
     return closest;
+}
+
+const Octree& ModuleScene::GetStaticOctree()
+{
+    if (octreeDirty || octreeRoot != root.get())
+        RebuildOctree();
+    return octree;
+}
+
+void ModuleScene::RebuildOctree()
+{
+    std::vector<std::pair<GameObject*, AABB>> statics;
+    CollectStaticMeshes(*root, statics);
+
+    AABB bounds;
+    for (const auto& [object, objectBounds] : statics)
+        bounds.Expand(objectBounds);
+
+    octree.Clear(bounds);
+    octreeObjects.clear();
+    for (const auto& [object, objectBounds] : statics)
+        if (octree.Insert(object, objectBounds))
+            octreeObjects.insert(object);
+
+    octreeRoot = root.get();
+    octreeDirty = false;
 }
 
 GameObject& ModuleScene::CreatePrimitive(Primitives::Type type)
@@ -336,6 +388,7 @@ bool ModuleScene::ReparentGameObject(GameObject& gameObject, GameObject& newPare
 {
     if (&gameObject == root.get())
         return false;
+    octreeDirty = true;
     return gameObject.SetParent(newParent, true);
 }
 
@@ -348,6 +401,7 @@ bool ModuleScene::DestroyGameObject(GameObject& gameObject)
 
     if (selected && (selected == &gameObject || selected->IsDescendantOf(gameObject)))
         selected = nullptr;
+    octreeDirty = true;
 
     return gameObject.GetParent()->RemoveChild(gameObject);
 }

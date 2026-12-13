@@ -1,11 +1,13 @@
 #pragma once
 #include <memory>
 #include <string>
+#include <unordered_set>
 
 #include <nlohmann/json.hpp>
 
 #include "Core/Module.h"
 #include "Math/AABB.h"
+#include "Math/Octree.h"
 #include "Math/Ray.h"
 #include "Resources/Primitives.h"
 #include "Scene/GameObject.h"
@@ -53,6 +55,10 @@ public:
     const Ray& GetPickRay() const { return pickRay; }
     float GetPickDistance() const { return pickDistance; }
 
+    const Octree& GetStaticOctree();
+    bool IsInOctree(const GameObject& gameObject) const { return octreeObjects.count(&gameObject) > 0; }
+    void MarkOctreeDirty() { octreeDirty = true; }
+
 private:
     // Se crea aquí y no en Init() para que GetRoot() sea siempre válido
     std::unique_ptr<GameObject> root = std::make_unique<GameObject>("Root");
@@ -62,6 +68,13 @@ private:
     Ray pickRay;
     float pickDistance = 0.0f;
     bool hasPickRay = false;
+
+    void RebuildOctree();
+
+    Octree octree;
+    std::unordered_set<const GameObject*> octreeObjects;
+    const GameObject* octreeRoot = nullptr;
+    bool octreeDirty = true;
 
 	nlohmann::json playModeSnapshot;
 	bool hasPlayModeSnapshot = false;

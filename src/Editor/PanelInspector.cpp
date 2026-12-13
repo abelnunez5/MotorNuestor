@@ -47,8 +47,10 @@ void PanelInspector::DrawContent()
         selected->SetName(nameBuffer);
 
     bool isStatic = selected->IsStatic();
-    if (ImGui::Checkbox("Static", &isStatic))
+    if (ImGui::Checkbox("Static", &isStatic)) {
         selected->SetStatic(isStatic);
+        app.GetScene().MarkOctreeDirty();
+    }
 
     ImGui::SameLine();
     ImGui::TextDisabled("UUID: %llu", static_cast<unsigned long long>(selected->GetUUID()));
@@ -67,8 +69,10 @@ void PanelInspector::DrawContent()
     if (CameraComponent* camera = selected->GetComponent<CameraComponent>())
         DrawCameraSection(*camera, pendingDelete);
 
-    if (pendingDelete)
+    if (pendingDelete) {
         selected->RemoveComponent(*pendingDelete);
+        app.GetScene().MarkOctreeDirty();
+    }
 
     ImGui::Separator();
     if (ImGui::Button("Add Component", ImVec2(-1.0f, 0.0f)))
@@ -87,17 +91,28 @@ void PanelInspector::DrawTransformSection(Transform& transform)
     if (!ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen))
         return;
 
+    bool changed = false;
+
     glm::vec3 position = transform.GetPosition();
-    if (ImGui::DragFloat3("Position", &position.x, 0.05f))
+    if (ImGui::DragFloat3("Position", &position.x, 0.05f)) {
         transform.SetPosition(position);
+        changed = true;
+    }
 
     glm::vec3 rotation = transform.GetRotation();
-    if (ImGui::DragFloat3("Rotation", &rotation.x, 0.5f))
+    if (ImGui::DragFloat3("Rotation", &rotation.x, 0.5f)) {
         transform.SetRotation(rotation);
+        changed = true;
+    }
 
     glm::vec3 scale = transform.GetScale();
-    if (ImGui::DragFloat3("Scale", &scale.x, 0.01f))
+    if (ImGui::DragFloat3("Scale", &scale.x, 0.01f)) {
         transform.SetScale(scale);
+        changed = true;
+    }
+
+    if (changed)
+        app.GetScene().MarkOctreeDirty();
 }
 
 void PanelInspector::DrawMeshSection(MeshComponent& meshComponent, Component*& pendingDelete)
