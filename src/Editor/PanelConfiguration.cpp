@@ -145,6 +145,9 @@ void PanelConfiguration::DrawRenderer()
     ImGui::Checkbox("Textures", &settings.textures);
     ImGui::Checkbox("Grid", &settings.showGrid);
     ImGui::Checkbox("Show AABBs", &settings.showAABBs);
+    ImGui::Checkbox("Frustum culling", &settings.frustumCulling);
+    const ModuleRenderer::Stats& stats = app.GetRenderer().GetStats();
+    ImGui::Text("Meshes drawn: %d | culled: %d", stats.drawn, stats.culled);
     ImGui::ColorEdit3("Background", settings.clearColor);
 }
 

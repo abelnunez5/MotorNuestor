@@ -15,6 +15,8 @@ public:
     void SetFarPlane(float distance) { farPlane = distance; }
     float GetAspect() const { return aspect; }
     void SetAspect(float ratio) { aspect = ratio; }
+    bool IsCullingCamera() const { return cullingCamera; }
+    void SetCullingCamera(bool enabled) { cullingCamera = enabled; }
 
     glm::vec3 GetPosition() const;
     glm::vec3 GetForward() const;
@@ -29,4 +31,5 @@ private:
     float nearPlane = 0.1f;
     float farPlane = 1000.0f;
     float aspect = 16.0f / 9.0f;
+    bool cullingCamera = false;
 };

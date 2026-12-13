@@ -100,6 +100,7 @@ namespace {
 			comp["FovY"] = camComp->GetFovY();
 			comp["NearPlane"] = camComp->GetNearPlane();
 			comp["FarPlane"] = camComp->GetFarPlane();
+			comp["CullingCamera"] = camComp->IsCullingCamera();
 			components.push_back(std::move(comp));
 		}
 
@@ -186,6 +187,7 @@ namespace {
 		created.SetFovY(comp.value("FovY", created.GetFovY()));
 		created.SetNearPlane(comp.value("NearPlane", created.GetNearPlane()));
 		created.SetFarPlane(comp.value("FarPlane", created.GetFarPlane()));
+		created.SetCullingCamera(comp.value("CullingCamera", false));
 	}
 }
 

@@ -210,4 +210,8 @@ void PanelInspector::DrawCameraSection(CameraComponent& camera, Component*& pend
         camera.SetFarPlane(farPlane);
 
     ImGui::Text("Aspect ratio: %.2f", camera.GetAspect());
+
+    bool culling = camera.IsCullingCamera();
+    if (ImGui::Checkbox("Culling camera", &culling))
+        camera.SetCullingCamera(culling);
 }

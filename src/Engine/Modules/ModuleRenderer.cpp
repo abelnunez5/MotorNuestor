@@ -4,10 +4,12 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include "Core/Application.h"
+#include "Math/Frustum.h"
 #include "Modules/ModuleCamera.h"
 #include "Modules/ModuleScene.h"
 #include "Modules/ModuleWindow.h"
 #include "Resources/DebugDraw.h"
+#include "Scene/CameraComponent.h"
 #include "Scene/GameObject.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
@@ -23,20 +25,49 @@ namespace {
             glDisable(capability);
     }
 
-    void DrawBounds(const GameObject& gameObject)
+    const CameraComponent* FindCullingCamera(const GameObject& gameObject)
+    {
+        if (!gameObject.IsActive())
+            return nullptr;
+
+        if (const CameraComponent* camera = gameObject.GetComponent<CameraComponent>(); camera && camera->IsActive() && camera->IsCullingCamera())
+            return camera;
+
+        for (const auto& child : gameObject.GetChildren())
+            if (const CameraComponent* found = FindCullingCamera(*child))
+                return found;
+        return nullptr;
+    }
+
+    void DrawCameraFrustums(const GameObject& gameObject)
     {
         if (!gameObject.IsActive())
             return;
 
-        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>())
-            DebugDraw::Box(meshComponent->GetWorldBounds(), glm::vec3(0.2f, 0.9f, 0.3f));
+        if (const CameraComponent* camera = gameObject.GetComponent<CameraComponent>(); camera && camera->IsActive())
+            DebugDraw::Frustum(camera->ViewProjectionMatrix(), glm::vec3(1.0f, 0.85f, 0.2f));
 
         for (const auto& child : gameObject.GetChildren())
-            DrawBounds(*child);
+            DrawCameraFrustums(*child);
+    }
+
+    void DrawBounds(const GameObject& gameObject, const Frustum& frustum)
+    {
+        if (!gameObject.IsActive())
+            return;
+
+        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>()) {
+            const AABB bounds = meshComponent->GetWorldBounds();
+            const glm::vec3 color = frustum.Intersects(bounds) ? glm::vec3(0.2f, 0.9f, 0.3f) : glm::vec3(0.9f, 0.2f, 0.2f);
+            DebugDraw::Box(bounds, color);
+        }
+
+        for (const auto& child : gameObject.GetChildren())
+            DrawBounds(*child, frustum);
     }
 
     // El transform local de cada nodo se apila sobre el del padre
-    void DrawGameObject(const GameObject& gameObject, const ModuleRenderer::Settings& settings)
+    void DrawGameObject(const GameObject& gameObject, const ModuleRenderer::Settings& settings, const Frustum& frustum, ModuleRenderer::Stats& stats)
     {
         if (!gameObject.IsActive())
             return;
@@ -45,7 +76,14 @@ namespace {
         glPushMatrix();
         glMultMatrixf(glm::value_ptr(local));
 
-        if (const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();meshComponent && meshComponent->IsActive()) {
+        const MeshComponent* meshComponent = gameObject.GetComponent<MeshComponent>();
+        if (meshComponent && meshComponent->IsActive() && settings.frustumCulling && !frustum.Intersects(meshComponent->GetWorldBounds())) {
+            ++stats.culled;
+            meshComponent = nullptr;
+        }
+
+        if (meshComponent && meshComponent->IsActive()) {
+            ++stats.drawn;
             const TextureComponent* texture = settings.textures ? gameObject.GetComponent<TextureComponent>() : nullptr;
 			const bool useTexture = texture && texture->IsActive();
 
@@ -64,7 +102,7 @@ namespace {
         }
 
         for (const auto& child : gameObject.GetChildren())
-            DrawGameObject(*child, settings);
+            DrawGameObject(*child, settings, frustum, stats);
 
         glPopMatrix();
     }
@@ -107,22 +145,28 @@ UpdateStatus ModuleRenderer::PostUpdate()
     glPolygonMode(GL_FRONT_AND_BACK, settings.wireframe ? GL_LINE : GL_FILL);
 
     glMatrixMode(GL_PROJECTION);
-    glLoadMatrixf(glm::value_ptr(camera.ProjectionMatrix(aspect)));
+    const glm::mat4 projection = camera.ProjectionMatrix(aspect);
+    const glm::mat4 view = camera.ViewMatrix();
+    const CameraComponent* cullingCamera = FindCullingCamera(app.GetScene().GetRoot());
+    const Frustum frustum(cullingCamera ? cullingCamera->ViewProjectionMatrix() : projection * view);
+
+    glLoadMatrixf(glm::value_ptr(projection));
     glMatrixMode(GL_MODELVIEW);
-    glLoadMatrixf(glm::value_ptr(camera.ViewMatrix()));
+    glLoadMatrixf(glm::value_ptr(view));
 
     if (settings.showGrid)
         DrawGrid();
 
     glColor3f(1.0f, 1.0f, 1.0f);
-    DrawGameObject(app.GetScene().GetRoot(), settings);
+    stats = Stats{};
+    DrawGameObject(app.GetScene().GetRoot(), settings, frustum, stats);
 
-    if (settings.showAABBs) {
-        glDisable(GL_LIGHTING);
-        glDisable(GL_TEXTURE_2D);
-        DrawBounds(app.GetScene().GetRoot());
-        glColor3f(1.0f, 1.0f, 1.0f);
-    }
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    if (settings.showAABBs)
+        DrawBounds(app.GetScene().GetRoot(), frustum);
+    DrawCameraFrustums(app.GetScene().GetRoot());
+    glColor3f(1.0f, 1.0f, 1.0f);
 
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     sceneBuffer.Unbind();

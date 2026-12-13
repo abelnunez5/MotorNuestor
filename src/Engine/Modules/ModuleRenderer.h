@@ -14,7 +14,13 @@ public:
         bool textures = true;
         bool showGrid = true;
         bool showAABBs = false;
+        bool frustumCulling = true;
         float clearColor[3] = { 0.1f, 0.1f, 0.1f };
+    };
+
+    struct Stats {
+        int drawn = 0;
+        int culled = 0;
     };
 
     using Module::Module;
@@ -26,6 +32,7 @@ public:
 
     Settings& GetSettings() { return settings; }
     const Settings& GetSettings() const { return settings; }
+    const Stats& GetStats() const { return stats; }
 
     void SetViewportSize(int width, int height) { sceneBuffer.Resize(width, height); }
     unsigned int GetSceneTexture() const { return sceneBuffer.ColorTexture(); }
@@ -34,5 +41,6 @@ private:
     void DrawGrid() const;
 
     Settings settings;
+    Stats stats;
     Framebuffer sceneBuffer;
 };
