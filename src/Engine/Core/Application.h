@@ -11,6 +11,7 @@ class ModuleInput;
 class ModuleRenderer;
 class ModuleCamera;
 class ModuleScene;
+class ModuleResources;
 
 class Application {
 public:
@@ -43,6 +44,7 @@ public:
     ModuleRenderer& GetRenderer() const { return *renderer; }
     ModuleCamera& GetCamera() const { return *camera; }
     ModuleScene& GetScene() const { return *scene; }
+    ModuleResources& GetResources() const { return *resources; }
 
 private:
     UpdateStatus RunPhase(UpdateStatus(Module::* phase)());
@@ -53,6 +55,7 @@ private:
     ModuleRenderer* renderer = nullptr;
     ModuleCamera* camera = nullptr;
     ModuleScene* scene = nullptr;
+    ModuleResources* resources = nullptr;
 
     bool quitRequested = false;
     bool cleanedUp = false;

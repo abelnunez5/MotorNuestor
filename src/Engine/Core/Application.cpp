@@ -9,6 +9,7 @@
 #include "Modules/ModuleInput.h"
 #include "Modules/ModuleWindow.h"
 #include "Modules/ModuleRenderer.h"
+#include "Modules/ModuleResources.h"
 #include "Modules/ModuleScene.h"
 
 Application::Application()
@@ -18,6 +19,7 @@ Application::Application()
     input = &AddModule<ModuleInput>();
     renderer = &AddModule<ModuleRenderer>();
     camera = &AddModule<ModuleCamera>();
+    resources = &AddModule<ModuleResources>();
     scene = &AddModule<ModuleScene>();
 }
 
