@@ -2,6 +2,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "Importers/ImportOptions.h"
 #include "Resources/Texture.h"
 
 namespace TextureImporter {
@@ -13,5 +14,8 @@ namespace TextureImporter {
     const Texture& GetChecker();
 
     std::vector<std::shared_ptr<Texture>> GetLoaded();
+
+    bool Import(const std::string& assetsPath, const std::string& libraryPath, const TextureImportOptions& options);
+    std::shared_ptr<Texture> LoadFromLibrary(const std::string& libraryPath, const TextureImportOptions& options, const std::string& displayPath);
 }
 
