@@ -1,12 +1,14 @@
 #include "Importers/FBXLoader.h"
 
+#include <unordered_set>
 #include <utility>
+
+#include <glm/gtc/quaternion.hpp>
 
 #include <assimp/cimport.h>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 
-#include "Core/FileSystem.h"
 #include "Core/Log.h"
 
 namespace {
@@ -66,19 +68,7 @@ namespace {
 		return data;
 	}
 
-    Mesh BuildMesh(const aiScene& scene, const aiMesh& src, const std::string& sourcePath, int meshIndex)
-    {
-        FBXLoader::MeshData data = ExtractMeshData(scene, src);
-        LOG("Mesh '%s': %zu vertices, %zu indices", data.name.c_str(), data.vertices.size(), data.indices.size());
-
-        Mesh mesh(std::move(data.name), std::move(data.vertices), std::move(data.indices));
-        if (!data.texturePath.empty())
-            mesh.SetTexturePath(std::move(data.texturePath));
-        mesh.SetSource(sourcePath, meshIndex);
-        return mesh;
-    }
-
-    FBXLoader::Node ProcessNode(const aiScene& scene, const aiNode& srcNode, const std::string& sourcePath)
+    FBXLoader::Node ProcessNode(const aiScene& scene, const aiNode& srcNode, const std::unordered_set<std::string>& skipped)
     {
         FBXLoader::Node outNode;
         outNode.name = srcNode.mName.C_Str();
@@ -96,13 +86,17 @@ namespace {
         outNode.meshes.reserve(srcNode.mNumMeshes);
         for (unsigned int i = 0; i < srcNode.mNumMeshes; ++i) {
             const unsigned int meshIndex = srcNode.mMeshes[i];
-            if (meshIndex < scene.mNumMeshes)
-                outNode.meshes.push_back(BuildMesh(scene, *scene.mMeshes[meshIndex], sourcePath, static_cast<int>(meshIndex)));
+            if (meshIndex < scene.mNumMeshes) {
+                FBXLoader::MeshData data = ExtractMeshData(scene, *scene.mMeshes[meshIndex]);
+                data.sourceIndex = static_cast<int>(meshIndex);
+                outNode.meshes.push_back(std::move(data));
+            }
         }
 
         outNode.children.reserve(srcNode.mNumChildren);
         for (unsigned int i = 0; i < srcNode.mNumChildren; ++i)
-            outNode.children.push_back(ProcessNode(scene, *srcNode.mChildren[i], sourcePath));
+            if (skipped.count(srcNode.mChildren[i]->mName.C_Str()) == 0)
+                outNode.children.push_back(ProcessNode(scene, *srcNode.mChildren[i], skipped));
 
         return outNode;
     }
@@ -119,7 +113,7 @@ namespace FBXLoader {
 
     void CleanUp() { aiDetachAllLogStreams(); }
 
-    bool Load(const std::string& path, Node& outRoot)
+    bool Load(const std::string& path, const MeshImportOptions& options, Node& outRoot)
     {
         const aiScene* scene = aiImportFile(path.c_str(), aiProcessPreset_TargetRealtime_MaxQuality);
         if (!scene || !scene->HasMeshes() || !scene->mRootNode)
@@ -130,9 +124,20 @@ namespace FBXLoader {
             return false;
         }
 
-        const std::string normalizedPath = FileSystem::NormalizePath(path);
-        outRoot = ProcessNode(*scene, *scene->mRootNode, normalizedPath);
+        std::unordered_set<std::string> skipped;
+        if (options.ignoreCameras)
+            for (unsigned int i = 0; i < scene->mNumCameras; ++i)
+                skipped.insert(scene->mCameras[i]->mName.C_Str());
+        if (options.ignoreLights)
+            for (unsigned int i = 0; i < scene->mNumLights; ++i)
+                skipped.insert(scene->mLights[i]->mName.C_Str());
+
+        outRoot = ProcessNode(*scene, *scene->mRootNode, skipped);
         aiReleaseImport(scene);
+
+        outRoot.scale *= options.globalScale;
+        if (options.upAxis == MeshImportOptions::UpAxis::Z)
+            outRoot.rotation = glm::angleAxis(glm::radians(-90.0f), glm::vec3(1.0f, 0.0f, 0.0f)) * outRoot.rotation;
         return true;
     }
 

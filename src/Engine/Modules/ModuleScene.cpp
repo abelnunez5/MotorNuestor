@@ -1,6 +1,7 @@
 #include "Modules/ModuleScene.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <filesystem>
 #include <limits>
@@ -9,12 +10,17 @@
 #include <glm/glm.hpp>
 
 #include "Importers/FBXLoader.h"
+#include "Importers/MeshImporter.h"
+#include "Importers/ModelImporter.h"
 #include "Importers/TextureImporter.h"
 #include "Core/Log.h"
 #include "Core/Application.h"
 #include "Core/Time.h"
 #include "Modules/ModuleCamera.h"
 #include "Modules/ModuleInput.h"
+#include "Modules/ModuleResources.h"
+#include "Resources/ResourceModel.h"
+#include "Resources/ResourceTexture.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
 #include "Scene/Transform.h"
@@ -35,44 +41,22 @@ namespace {
             || HasExtension(path, ".tga") || HasExtension(path, ".jpg") || HasExtension(path, ".jpeg");
     }
 
-    // Las rutas de los FBX suelen venir rotas, así que probamos varias.
-    std::string ResolveTexturePath(const std::string& texturePath, const std::string& modelPath)
+    void AttachMesh(GameObject& target, FBXLoader::MeshData&& data, const ModelImporter::MeshRef& ref,
+        ModuleResources& resources, const std::string& modelPath)
     {
-        namespace fs = std::filesystem;
-        const fs::path raw(texturePath);
-        const fs::path modelDir = fs::path(modelPath).parent_path();
-        const fs::path candidates[] = {
-            raw,
-            modelDir / raw,
-            modelDir / raw.filename(),
-            modelDir / "Textures" / raw.filename(),
-            fs::path("Assets/Resources") / raw.filename(),
-            fs::path("Assets/Textures") / raw.filename()
-        };
-        for (const fs::path& candidate : candidates) {
-            std::error_code ec;
-            if (fs::exists(candidate, ec))
-                return candidate.string();
-        }
-        return {};
-    }
+        Mesh mesh(std::move(data.name), std::move(data.vertices), std::move(data.indices));
+        if (!data.texturePath.empty())
+            mesh.SetTexturePath(std::move(data.texturePath));
+        mesh.SetSource(modelPath, ref.sourceIndex);
 
-	// Attaches TextureComponent and MeshComponent to a GameObject
-    void AttachMeshAndTexture(GameObject& target, Mesh&& mesh, const std::string& modelPath)
-    {
         TextureComponent& texture = target.AddComponent<TextureComponent>();
-        if (!mesh.GetTexturePath().empty()) {
-            const std::string resolved = ResolveTexturePath(mesh.GetTexturePath(), modelPath);
-            if (!resolved.empty())
-                texture.SetTexture(TextureImporter::Load(resolved));
-            else
-                LOG_WARNING("Texture '%s' of mesh '%s' not found", mesh.GetTexturePath().c_str(), mesh.GetName().c_str());
-        }
+        if (const auto* resource = static_cast<const ResourceTexture*>(resources.RequestResource(ref.texture)))
+            texture.SetTexture(resource->GetTexture());
 
         target.AddComponent<MeshComponent>(std::move(mesh));
     }
 
-    GameObject& BuildHierarchyFromNode(GameObject& parent, FBXLoader::Node& node,
+    GameObject& BuildFromModel(GameObject& parent, const ModelImporter::Node& node, ModuleResources& resources,
         const std::string& modelPath, const std::string& overrideName = {})
     {
         std::string objectName = !overrideName.empty()
@@ -86,20 +70,23 @@ namespace {
         transform.SetRotation(node.rotation);
         transform.SetScale(node.scale);
 
-        if (node.meshes.size() == 1) {
-            AttachMeshAndTexture(gameObject, std::move(node.meshes[0]), modelPath);
-        }
-        else if (node.meshes.size() > 1) {
-            for (Mesh& mesh : node.meshes) {
-                const std::string subName = mesh.GetName().empty() ? "SubMesh" : mesh.GetName();
-                GameObject& subObject = gameObject.AddChild(subName);
+        for (const ModelImporter::MeshRef& ref : node.meshes) {
+            FBXLoader::MeshData data;
+            if (!MeshImporter::Load(ModuleResources::LibraryPath(ref.mesh, Resource::Type::Mesh), data))
+                continue;
+
+            if (node.meshes.size() == 1) {
+                AttachMesh(gameObject, std::move(data), ref, resources, modelPath);
+            }
+            else {
+                GameObject& subObject = gameObject.AddChild(data.name.empty() ? "SubMesh" : data.name);
                 subObject.SetStatic(true);
-                AttachMeshAndTexture(subObject, std::move(mesh), modelPath);
+                AttachMesh(subObject, std::move(data), ref, resources, modelPath);
             }
         }
 
-        for (FBXLoader::Node& child : node.children)
-            BuildHierarchyFromNode(gameObject, child, modelPath);
+        for (const ModelImporter::Node& child : node.children)
+            BuildFromModel(gameObject, child, resources, modelPath);
 
         return gameObject;
     }
@@ -236,17 +223,30 @@ void ModuleScene::CleanUp()
 
 bool ModuleScene::LoadModel(const std::string& path)
 {
-	FBXLoader::Node rootNode;
-    if (!FBXLoader::Load(path, rootNode))
+    const auto start = std::chrono::steady_clock::now();
+    const std::string modelPath = FileSystem::NormalizePath(path);
+    ModuleResources& resources = app.GetResources();
+
+    UUID uid = resources.Find(modelPath);
+    if (uid == kInvalidUUID)
+        uid = resources.ImportFile(modelPath);
+
+    const auto* model = static_cast<const ResourceModel*>(resources.RequestResource(uid));
+    if (!model)
         return false;
 
+    const auto loadStart = std::chrono::steady_clock::now();
 	const std::string modelName = std::filesystem::u8path(path).stem().u8string();
-    GameObject& model = BuildHierarchyFromNode(*root, rootNode, path, modelName);
+    GameObject& modelObject = BuildFromModel(*root, model->GetRoot(), resources, modelPath, modelName);
+    resources.ReleaseResource(uid);
+
+    const auto ms = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
+    LOG("Model '%s' loaded from own format in %.1f ms (total %.1f ms)", modelPath.c_str(), ms(loadStart), ms(start));
     octreeDirty = true;
-	selected = &model;
+	selected = &modelObject;
 
     AABB modelBounds;
-    ExpandBounds(model, modelBounds);
+    ExpandBounds(modelObject, modelBounds);
     if (modelBounds.IsValid())
         app.GetCamera().FocusOn(modelBounds);
     return true;

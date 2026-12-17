@@ -1,7 +1,48 @@
 #include "Modules/ModuleResources.h"
 
+#include <chrono>
+#include <filesystem>
+#include <utility>
+
 #include "Core/FileSystem.h"
 #include "Core/Log.h"
+#include "Importers/FBXLoader.h"
+#include "Importers/ImportOptions.h"
+#include "Importers/MeshImporter.h"
+#include "Importers/ModelImporter.h"
+#include "Importers/TextureImporter.h"
+#include "Resources/ResourceMesh.h"
+#include "Resources/ResourceModel.h"
+#include "Resources/ResourceTexture.h"
+
+namespace {
+
+    std::string ResolveTexturePath(const std::string& texturePath, const std::string& modelPath)
+    {
+        namespace fs = std::filesystem;
+        const fs::path raw(texturePath);
+        const fs::path modelDir = fs::path(modelPath).parent_path();
+        const fs::path candidates[] = {
+            raw,
+            modelDir / raw,
+            modelDir / raw.filename(),
+            modelDir / "Textures" / raw.filename(),
+            fs::path("Assets/Resources") / raw.filename(),
+            fs::path("Assets/Textures") / raw.filename()
+        };
+        for (const fs::path& candidate : candidates) {
+            std::error_code ec;
+            if (fs::exists(candidate, ec))
+                return FileSystem::NormalizePath(candidate.string());
+        }
+        return {};
+    }
+
+    double MillisecondsSince(std::chrono::steady_clock::time_point start)
+    {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    }
+}
 
 void ModuleResources::CleanUp()
 {
@@ -12,8 +53,10 @@ void ModuleResources::CleanUp()
 
 UUID ModuleResources::Find(const std::string& assetsFile) const
 {
+    const std::string normalized = FileSystem::NormalizePath(assetsFile);
+    const Resource::Type type = TypeFromExtension(normalized);
     for (const auto& [uid, resource] : resources)
-        if (resource->GetAssetsFile() == assetsFile)
+        if (resource->GetType() == type && resource->GetAssetsFile() == normalized)
             return uid;
     return kInvalidUUID;
 }
@@ -24,6 +67,100 @@ UUID ModuleResources::GenerateNewUID() const
     while (uid == kInvalidUUID || resources.count(uid) > 0)
         uid = UUIDGen::Generate();
     return uid;
+}
+
+UUID ModuleResources::ImportFile(const std::string& path)
+{
+    const std::string assetsFile = FileSystem::NormalizePath(path);
+    const Resource::Type type = TypeFromExtension(assetsFile);
+    if (type == Resource::Type::Unknown) {
+        LOG_WARNING("Unsupported asset type: %s", assetsFile.c_str());
+        return kInvalidUUID;
+    }
+
+    MetaData meta;
+    if (!LoadMeta(assetsFile, meta) || meta.type != type) {
+        meta = MetaData{};
+        meta.uid = GenerateNewUID();
+        meta.type = type;
+    }
+    meta.lastModified = FileSystem::GetLastWriteTime(assetsFile);
+
+    const bool imported = type == Resource::Type::Texture ? ImportTexture(assetsFile, meta) : ImportModel(assetsFile, meta);
+    if (!imported)
+        return kInvalidUUID;
+
+    SaveMeta(assetsFile, meta);
+    return meta.uid;
+}
+
+bool ModuleResources::ImportTexture(const std::string& assetsFile, MetaData& meta)
+{
+    const TextureImportOptions options = meta.options.is_object() ? meta.options.get<TextureImportOptions>() : TextureImportOptions{};
+    meta.options = options;
+
+    if (!TextureImporter::Import(assetsFile, LibraryPath(meta.uid, Resource::Type::Texture), options))
+        return false;
+
+    static_cast<ResourceTexture&>(CreateNewResource(assetsFile, Resource::Type::Texture, meta.uid)).SetOptions(options);
+    LOG("Texture imported to Library: %s", assetsFile.c_str());
+    return true;
+}
+
+bool ModuleResources::ImportModel(const std::string& assetsFile, MetaData& meta)
+{
+    const MeshImportOptions options = meta.options.is_object() ? meta.options.get<MeshImportOptions>() : MeshImportOptions{};
+    meta.options = options;
+
+    const auto start = std::chrono::steady_clock::now();
+    FBXLoader::Node fbxRoot;
+    if (!FBXLoader::Load(assetsFile, options, fbxRoot))
+        return false;
+    LOG("FBX '%s' loaded with Assimp in %.1f ms", assetsFile.c_str(), MillisecondsSince(start));
+
+    const std::vector<UUID> previousMeshes = std::move(meta.meshes);
+    meta.meshes.clear();
+
+    const auto convert = [&](const auto& self, const FBXLoader::Node& source) -> ModelImporter::Node {
+        ModelImporter::Node node;
+        node.name = source.name;
+        node.position = source.position;
+        node.rotation = source.rotation;
+        node.scale = source.scale;
+
+        for (const FBXLoader::MeshData& data : source.meshes) {
+            const size_t index = meta.meshes.size();
+            const UUID meshUid = index < previousMeshes.size() ? previousMeshes[index] : GenerateNewUID();
+            if (!MeshImporter::Save(data, LibraryPath(meshUid, Resource::Type::Mesh)))
+                continue;
+            CreateNewResource(assetsFile, Resource::Type::Mesh, meshUid);
+            meta.meshes.push_back(meshUid);
+
+            ModelImporter::MeshRef ref;
+            ref.mesh = meshUid;
+            ref.sourceIndex = data.sourceIndex;
+            if (!data.texturePath.empty()) {
+                const std::string texturePath = ResolveTexturePath(data.texturePath, assetsFile);
+                if (texturePath.empty())
+                    LOG_WARNING("Texture '%s' of mesh '%s' not found", data.texturePath.c_str(), data.name.c_str());
+                else
+                    ref.texture = Find(texturePath) != kInvalidUUID ? Find(texturePath) : ImportFile(texturePath);
+            }
+            node.meshes.push_back(ref);
+        }
+
+        for (const FBXLoader::Node& child : source.children)
+            node.children.push_back(self(self, child));
+        return node;
+    };
+
+    const ModelImporter::Node root = convert(convert, fbxRoot);
+    if (!ModelImporter::Save(root, LibraryPath(meta.uid, Resource::Type::Model)))
+        return false;
+
+    CreateNewResource(assetsFile, Resource::Type::Model, meta.uid);
+    LOG("Model '%s' imported to Library (%zu meshes) in %.1f ms", assetsFile.c_str(), meta.meshes.size(), MillisecondsSince(start));
+    return true;
 }
 
 Resource* ModuleResources::RequestResource(UUID uid)
@@ -86,7 +223,8 @@ bool ModuleResources::SaveMeta(const std::string& assetsFile, const MetaData& me
         { "UID", meta.uid },
         { "Type", static_cast<int>(meta.type) },
         { "LastModified", meta.lastModified },
-        { "Options", meta.options }
+        { "Options", meta.options },
+        { "Meshes", meta.meshes }
     };
     return FileSystem::WriteJson(MetaPath(assetsFile), json);
 }
@@ -101,12 +239,27 @@ bool ModuleResources::LoadMeta(const std::string& assetsFile, MetaData& outMeta)
     outMeta.type = static_cast<Resource::Type>(json.value("Type", static_cast<int>(Resource::Type::Unknown)));
     outMeta.lastModified = json.value("LastModified", uint64_t{ 0 });
     outMeta.options = json.value("Options", nlohmann::json::object());
+    outMeta.meshes = json.value("Meshes", std::vector<UUID>{});
     return outMeta.uid != kInvalidUUID;
 }
 
-Resource& ModuleResources::AddResource(std::unique_ptr<Resource> resource)
+Resource& ModuleResources::CreateNewResource(const std::string& assetsFile, Resource::Type type, UUID uid)
 {
-    Resource& reference = *resource;
-    resources[resource->GetUID()] = std::move(resource);
-    return reference;
+    std::unique_ptr<Resource>& slot = resources[uid];
+    if (!slot || slot->GetType() != type) {
+        switch (type) {
+        case Resource::Type::Texture: slot = std::make_unique<ResourceTexture>(uid); break;
+        case Resource::Type::Mesh: slot = std::make_unique<ResourceMesh>(uid); break;
+        default: slot = std::make_unique<ResourceModel>(uid); break;
+        }
+    }
+
+    Resource& resource = *slot;
+    resource.SetAssetsFile(assetsFile);
+    resource.SetLibraryFile(LibraryPath(uid, type));
+    if (resource.IsLoadedToMemory()) {
+        resource.UnloadFromMemory();
+        resource.LoadToMemory();
+    }
+    return resource;
 }

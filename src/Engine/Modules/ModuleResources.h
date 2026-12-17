@@ -2,6 +2,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -17,6 +18,7 @@ public:
 
     UUID Find(const std::string& assetsFile) const;
     UUID GenerateNewUID() const;
+    UUID ImportFile(const std::string& assetsFile);
 
     Resource* RequestResource(UUID uid);
     void ReleaseResource(UUID uid);
@@ -32,6 +34,7 @@ public:
         Resource::Type type = Resource::Type::Unknown;
         uint64_t lastModified = 0;
         nlohmann::json options;
+        std::vector<UUID> meshes;
     };
 
     static std::string MetaPath(const std::string& assetsFile) { return assetsFile + ".meta"; }
@@ -39,7 +42,9 @@ public:
     static bool LoadMeta(const std::string& assetsFile, MetaData& outMeta);
 
 private:
-    Resource& AddResource(std::unique_ptr<Resource> resource);
+    Resource& CreateNewResource(const std::string& assetsFile, Resource::Type type, UUID uid);
+    bool ImportTexture(const std::string& assetsFile, MetaData& meta);
+    bool ImportModel(const std::string& assetsFile, MetaData& meta);
 
     std::map<UUID, std::unique_ptr<Resource>> resources;
 };
