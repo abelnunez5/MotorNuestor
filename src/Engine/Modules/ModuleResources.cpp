@@ -1,5 +1,6 @@
 #include "Modules/ModuleResources.h"
 
+#include "Core/FileSystem.h"
 #include "Core/Log.h"
 
 void ModuleResources::CleanUp()
@@ -67,6 +68,40 @@ std::string ModuleResources::LibraryPath(UUID uid, Resource::Type type)
     case Resource::Type::Model: return "Library/Models/" + id + ".model";
     default: return {};
     }
+}
+
+Resource::Type ModuleResources::TypeFromExtension(const std::string& assetsFile)
+{
+    const std::string extension = FileSystem::GetExtension(assetsFile);
+    if (extension == ".fbx")
+        return Resource::Type::Model;
+    if (extension == ".png" || extension == ".dds" || extension == ".tga" || extension == ".jpg" || extension == ".jpeg")
+        return Resource::Type::Texture;
+    return Resource::Type::Unknown;
+}
+
+bool ModuleResources::SaveMeta(const std::string& assetsFile, const MetaData& meta)
+{
+    const nlohmann::json json = {
+        { "UID", meta.uid },
+        { "Type", static_cast<int>(meta.type) },
+        { "LastModified", meta.lastModified },
+        { "Options", meta.options }
+    };
+    return FileSystem::WriteJson(MetaPath(assetsFile), json);
+}
+
+bool ModuleResources::LoadMeta(const std::string& assetsFile, MetaData& outMeta)
+{
+    nlohmann::json json;
+    if (!FileSystem::ReadJson(MetaPath(assetsFile), json) || !json.is_object())
+        return false;
+
+    outMeta.uid = json.value("UID", kInvalidUUID);
+    outMeta.type = static_cast<Resource::Type>(json.value("Type", static_cast<int>(Resource::Type::Unknown)));
+    outMeta.lastModified = json.value("LastModified", uint64_t{ 0 });
+    outMeta.options = json.value("Options", nlohmann::json::object());
+    return outMeta.uid != kInvalidUUID;
 }
 
 Resource& ModuleResources::AddResource(std::unique_ptr<Resource> resource)
