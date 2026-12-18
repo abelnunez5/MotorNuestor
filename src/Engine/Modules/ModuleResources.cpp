@@ -1,11 +1,14 @@
 #include "Modules/ModuleResources.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <utility>
 
 #include "Core/FileSystem.h"
 #include "Core/Log.h"
+#include "Core/Time.h"
 #include "Importers/FBXLoader.h"
 #include "Importers/ImportOptions.h"
 #include "Importers/MeshImporter.h"
@@ -44,19 +47,101 @@ namespace {
     }
 }
 
+bool ModuleResources::Init()
+{
+    FBXLoader::Init();
+    TextureImporter::Init();
+
+    const auto start = std::chrono::steady_clock::now();
+    ScanAssets();
+    LOG("Assets checked: %zu resources ready in %.1f ms", resources.size(), MillisecondsSince(start));
+    return true;
+}
+
+UpdateStatus ModuleResources::Update()
+{
+    scanTimer += Time::RealDeltaTime();
+    if (scanTimer >= 1.0f) {
+        scanTimer = 0.0f;
+        ScanAssets();
+    }
+    return UpdateStatus::Continue;
+}
+
 void ModuleResources::CleanUp()
 {
     for (auto& [uid, resource] : resources)
         resource->UnloadFromMemory();
     resources.clear();
+    watchedAssets.clear();
+    TextureImporter::CleanUp();
+    FBXLoader::CleanUp();
+}
+
+void ModuleResources::ScanAssets()
+{
+    for (const std::string& file : FileSystem::ListFiles("Assets", true)) {
+        const std::string assetsFile = FileSystem::NormalizePath(file);
+        if (TypeFromExtension(assetsFile) == Resource::Type::Unknown)
+            continue;
+
+        const uint64_t writeTime = FileSystem::GetLastWriteTime(assetsFile);
+        const auto it = watchedAssets.find(assetsFile);
+        if (it == watchedAssets.end()) {
+            LoadOrImport(assetsFile);
+        }
+        else if (it->second != writeTime) {
+            LOG("Asset changed, reimporting: %s", assetsFile.c_str());
+            ImportFile(assetsFile);
+        }
+        watchedAssets[assetsFile] = writeTime;
+    }
+}
+
+UUID ModuleResources::LoadOrImport(const std::string& path)
+{
+    const std::string assetsFile = FileSystem::NormalizePath(path);
+    if (const UUID uid = Find(assetsFile); uid != kInvalidUUID)
+        return uid;
+
+    MetaData meta;
+    if (LoadMeta(assetsFile, meta) && meta.type == TypeFromExtension(assetsFile)
+        && meta.lastModified == FileSystem::GetLastWriteTime(assetsFile) && RegisterFromMeta(assetsFile, meta))
+        return meta.uid;
+
+    return ImportFile(assetsFile);
+}
+
+bool ModuleResources::RegisterFromMeta(const std::string& assetsFile, const MetaData& meta)
+{
+    if (!FileSystem::Exists(LibraryPath(meta.uid, meta.type)))
+        return false;
+    for (UUID mesh : meta.meshes)
+        if (!FileSystem::Exists(LibraryPath(mesh, Resource::Type::Mesh)))
+            return false;
+
+    if (meta.type == Resource::Type::Texture) {
+        const TextureImportOptions options = meta.options.is_object() ? meta.options.get<TextureImportOptions>() : TextureImportOptions{};
+        static_cast<ResourceTexture&>(CreateNewResource(assetsFile, meta.type, meta.uid)).SetOptions(options);
+        return true;
+    }
+
+    for (UUID mesh : meta.meshes)
+        CreateNewResource(assetsFile, Resource::Type::Mesh, mesh);
+    CreateNewResource(assetsFile, meta.type, meta.uid);
+    return true;
 }
 
 UUID ModuleResources::Find(const std::string& assetsFile) const
 {
-    const std::string normalized = FileSystem::NormalizePath(assetsFile);
+    const auto lower = [](std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        return text;
+    };
+    const std::string normalized = lower(FileSystem::NormalizePath(assetsFile));
     const Resource::Type type = TypeFromExtension(normalized);
     for (const auto& [uid, resource] : resources)
-        if (resource->GetType() == type && resource->GetAssetsFile() == normalized)
+        if (resource->GetType() == type && lower(resource->GetAssetsFile()) == normalized)
             return uid;
     return kInvalidUUID;
 }
@@ -144,7 +229,7 @@ bool ModuleResources::ImportModel(const std::string& assetsFile, MetaData& meta)
                 if (texturePath.empty())
                     LOG_WARNING("Texture '%s' of mesh '%s' not found", data.texturePath.c_str(), data.name.c_str());
                 else
-                    ref.texture = Find(texturePath) != kInvalidUUID ? Find(texturePath) : ImportFile(texturePath);
+                    ref.texture = LoadOrImport(texturePath);
             }
             node.meshes.push_back(ref);
         }

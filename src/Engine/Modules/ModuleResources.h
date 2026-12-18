@@ -14,11 +14,14 @@ class ModuleResources : public Module {
 public:
     using Module::Module;
 
+    bool Init() override;
+    UpdateStatus Update() override;
     void CleanUp() override;
 
     UUID Find(const std::string& assetsFile) const;
     UUID GenerateNewUID() const;
     UUID ImportFile(const std::string& assetsFile);
+    UUID LoadOrImport(const std::string& assetsFile);
 
     Resource* RequestResource(UUID uid);
     void ReleaseResource(UUID uid);
@@ -42,6 +45,12 @@ public:
     static bool LoadMeta(const std::string& assetsFile, MetaData& outMeta);
 
 private:
+    bool RegisterFromMeta(const std::string& assetsFile, const MetaData& meta);
+    void ScanAssets();
+
+    std::map<std::string, uint64_t> watchedAssets;
+    float scanTimer = 0.0f;
+
     Resource& CreateNewResource(const std::string& assetsFile, Resource::Type type, UUID uid);
     bool ImportTexture(const std::string& assetsFile, MetaData& meta);
     bool ImportModel(const std::string& assetsFile, MetaData& meta);

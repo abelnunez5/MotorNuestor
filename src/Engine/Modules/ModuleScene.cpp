@@ -163,9 +163,6 @@ namespace {
 
 bool ModuleScene::Init()
 {
-    FBXLoader::Init();
-    TextureImporter::Init();
-
 	const std::string defaultModel = "Assets/Resources/Street/Street environment_V01.fbx";
     if (FileSystem::Exists(defaultModel))
         LoadModel(defaultModel);
@@ -217,8 +214,6 @@ void ModuleScene::CleanUp()
 	hasPlayModeSnapshot = false;
     selected = nullptr;
     root.reset();
-    TextureImporter::CleanUp();
-    FBXLoader::CleanUp();
 }
 
 bool ModuleScene::LoadModel(const std::string& path)
