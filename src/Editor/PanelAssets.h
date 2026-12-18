@@ -9,6 +9,8 @@ class PanelAssets : public Panel {
 public:
     explicit PanelAssets(Application& app) : Panel("Assets"), app(app) {}
 
+    static const std::string& GetSelectedAsset() { return selectedFile; }
+
 protected:
     void DrawContent() override;
 
@@ -20,6 +22,6 @@ private:
 
     Application& app;
     std::string currentFolder = "Assets";
-    std::string selectedFile;
+    inline static std::string selectedFile;
     std::string fileToDelete;
 };

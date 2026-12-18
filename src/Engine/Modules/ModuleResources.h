@@ -27,6 +27,7 @@ public:
     void SetImportFolder(std::string folder) { importFolder = std::move(folder); }
     std::string CopyToAssets(const std::string& file) const;
     bool DeleteAsset(const std::string& assetsFile);
+    bool ReimportWithOptions(const std::string& assetsFile, const nlohmann::json& options);
 
     Resource* RequestResource(UUID uid);
     void ReleaseResource(UUID uid);
@@ -43,6 +44,7 @@ public:
         uint64_t lastModified = 0;
         nlohmann::json options;
         std::vector<UUID> meshes;
+        std::vector<std::string> meshNames;
     };
 
     static std::string MetaPath(const std::string& assetsFile) { return assetsFile + ".meta"; }

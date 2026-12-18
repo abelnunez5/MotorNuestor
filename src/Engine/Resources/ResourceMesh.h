@@ -13,6 +13,7 @@ public:
 protected:
     bool LoadInMemory() override;
     void FreeMemory() override { mesh.reset(); }
+    bool ReloadInMemory() override;
 
 private:
     std::shared_ptr<Mesh> mesh;

@@ -6,6 +6,9 @@
 #include <glm/glm.hpp>
 
 #include "Core/Application.h"
+#include "Core/FileSystem.h"
+#include "Modules/ModuleResources.h"
+#include "PanelAssets.h"
 #include "Modules/ModuleScene.h"
 #include "Scene/CameraComponent.h"
 #include "Scene/Component.h"
@@ -25,13 +28,30 @@ namespace {
         ImGui::PopStyleColor(3);
         return clicked;
     }
+
+    constexpr const char* kResourcePayload = "RESOURCE_UID";
+
+    UUID AcceptResourceDrop()
+    {
+        UUID uid = kInvalidUUID;
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kResourcePayload))
+                uid = *static_cast<const UUID*>(payload->Data);
+            ImGui::EndDragDropTarget();
+        }
+        return uid;
+    }
 }
 
 void PanelInspector::DrawContent()
 {
     GameObject* selected = app.GetScene().GetSelected();
     if (!selected) {
-        ImGui::TextDisabled("No object selected");
+        const std::string& asset = PanelAssets::GetSelectedAsset();
+        if (!asset.empty() && FileSystem::Exists(asset))
+            DrawAssetSection(asset);
+        else
+            ImGui::TextDisabled("No object selected");
         return;
     }
 
@@ -130,6 +150,25 @@ void PanelInspector::DrawMeshSection(MeshComponent& meshComponent, Component*& p
         return;
     }
 
+    ModuleResources& resources = app.GetResources();
+    const Resource* current = resources.GetResource(meshComponent.GetResourceUID());
+    const std::string preview = current ? current->GetName() : meshComponent.GetMesh().GetName();
+    UUID chosen = kInvalidUUID;
+    if (ImGui::BeginCombo("Mesh##Pick", preview.c_str())) {
+        for (const auto& [uid, resource] : resources.GetResources()) {
+            if (resource->GetType() != Resource::Type::Mesh)
+                continue;
+            const std::string label = resource->GetName() + "  (" + FileSystem::GetFileName(resource->GetAssetsFile()) + ")##" + std::to_string(uid);
+            if (ImGui::Selectable(label.c_str(), uid == meshComponent.GetResourceUID()))
+                chosen = uid;
+        }
+        ImGui::EndCombo();
+    }
+    if (const UUID dropped = AcceptResourceDrop(); dropped != kInvalidUUID)
+        chosen = dropped;
+    if (chosen != kInvalidUUID && meshComponent.SetMeshResource(resources, chosen))
+        app.GetScene().MarkOctreeDirty();
+
     const Mesh& mesh = meshComponent.GetMesh();
     ImGui::Text("Name: %s", mesh.GetName().c_str());
     ImGui::Text("Vertices: %zu", mesh.GetVertices().size());
@@ -175,6 +214,27 @@ void PanelInspector::DrawTextureSection(TextureComponent& component, Component*&
 
     ImGui::BeginDisabled(!active);
 
+    ModuleResources& resources = app.GetResources();
+    const Resource* current = resources.GetResource(component.GetResourceUID());
+    const std::string preview = current ? current->GetName() : (component.GetTexture() ? component.GetTexture()->Path() : "None");
+    UUID chosen = kInvalidUUID;
+    if (ImGui::BeginCombo("Texture##Pick", preview.c_str())) {
+        if (ImGui::Selectable("None", !component.GetTexture()))
+            component.SetTexture(nullptr);
+        for (const auto& [uid, resource] : resources.GetResources()) {
+            if (resource->GetType() != Resource::Type::Texture)
+                continue;
+            const std::string label = resource->GetName() + "##" + std::to_string(uid);
+            if (ImGui::Selectable(label.c_str(), uid == component.GetResourceUID()))
+                chosen = uid;
+        }
+        ImGui::EndCombo();
+    }
+    if (const UUID dropped = AcceptResourceDrop(); dropped != kInvalidUUID)
+        chosen = dropped;
+    if (chosen != kInvalidUUID)
+        component.SetTextureResource(resources, chosen);
+
     if (const std::shared_ptr<Texture>& texture = component.GetTexture()) {
         ImGui::TextWrapped("Path: %s", texture->Path().c_str());
         ImGui::Text("Size: %d x %d", texture->Width(), texture->Height());
@@ -196,6 +256,75 @@ void PanelInspector::DrawTextureSection(TextureComponent& component, Component*&
     }
 
 	ImGui::EndDisabled();
+}
+
+void PanelInspector::DrawAssetSection(const std::string& assetsFile)
+{
+    ModuleResources& resources = app.GetResources();
+    if (assetsFile != inspectedAsset) {
+        inspectedAsset = assetsFile;
+        ModuleResources::MetaData meta;
+        ModuleResources::LoadMeta(assetsFile, meta);
+        inspectedUid = meta.uid;
+        const bool hasOptions = meta.options.is_object();
+        textureOptions = hasOptions && meta.type == Resource::Type::Texture ? meta.options.get<TextureImportOptions>() : TextureImportOptions{};
+        meshOptions = hasOptions && meta.type == Resource::Type::Model ? meta.options.get<MeshImportOptions>() : MeshImportOptions{};
+    }
+
+    ImGui::Text("%s", FileSystem::GetFileName(assetsFile).c_str());
+    ImGui::TextDisabled("UID: %llu", static_cast<unsigned long long>(inspectedUid));
+
+    unsigned int references = 0;
+    size_t loaded = 0;
+    size_t total = 0;
+    for (const auto& [uid, resource] : resources.GetResources()) {
+        if (resource->GetAssetsFile() != assetsFile)
+            continue;
+        ++total;
+        references += resource->GetReferenceCount();
+        loaded += resource->IsLoadedToMemory() ? 1 : 0;
+    }
+    ImGui::Text("References: %u   In memory: %zu / %zu", references, loaded, total);
+    ImGui::Separator();
+
+    nlohmann::json options;
+    const Resource::Type type = ModuleResources::TypeFromExtension(assetsFile);
+    if (type == Resource::Type::Texture) {
+        ImGui::SeparatorText("Texture import options");
+        const char* filters[] = { "Nearest", "Linear", "Mipmaps" };
+        int filter = static_cast<int>(textureOptions.filter);
+        if (ImGui::Combo("Filter", &filter, filters, IM_ARRAYSIZE(filters)))
+            textureOptions.filter = static_cast<TextureImportOptions::Filter>(filter);
+        const char* wraps[] = { "Repeat", "Mirrored repeat", "Clamp to edge" };
+        int wrap = static_cast<int>(textureOptions.wrap);
+        if (ImGui::Combo("Wrapping", &wrap, wraps, IM_ARRAYSIZE(wraps)))
+            textureOptions.wrap = static_cast<TextureImportOptions::Wrap>(wrap);
+        ImGui::Checkbox("Flip X", &textureOptions.flipX);
+        ImGui::Checkbox("Flip Y", &textureOptions.flipY);
+        options = textureOptions;
+    }
+    else if (type == Resource::Type::Model) {
+        ImGui::SeparatorText("Model import options");
+        ImGui::DragFloat("Global scale", &meshOptions.globalScale, 0.01f, 0.001f, 1000.0f, "%.3f");
+        const char* axes[] = { "Y up", "Z up" };
+        int axis = static_cast<int>(meshOptions.upAxis);
+        if (ImGui::Combo("Up axis", &axis, axes, IM_ARRAYSIZE(axes)))
+            meshOptions.upAxis = static_cast<MeshImportOptions::UpAxis>(axis);
+        ImGui::Checkbox("Ignore cameras", &meshOptions.ignoreCameras);
+        ImGui::Checkbox("Ignore lights", &meshOptions.ignoreLights);
+        options = meshOptions;
+    }
+    else {
+        ImGui::TextDisabled("This file has no import options");
+        return;
+    }
+
+    if (ImGui::Button("Apply and reimport", ImVec2(-1.0f, 0.0f))) {
+        resources.ReimportWithOptions(assetsFile, options);
+        inspectedAsset.clear();
+    }
+    if (type == Resource::Type::Model)
+        ImGui::TextDisabled("Scale and axis apply the next time the model is added to the scene.");
 }
 
 void PanelInspector::DrawCameraSection(CameraComponent& camera, Component*& pendingDelete)

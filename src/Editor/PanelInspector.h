@@ -1,4 +1,8 @@
 #pragma once
+#include <string>
+
+#include "Core/UUID.h"
+#include "Importers/ImportOptions.h"
 #include "Panel.h"
 
 class Application;
@@ -20,6 +24,12 @@ private:
     void DrawMeshSection(MeshComponent& meshComponent, Component*& pendingDelete);
     void DrawTextureSection(TextureComponent& component, Component*& pendingDelete);
     void DrawCameraSection(CameraComponent& camera, Component*& pendingDelete);
+    void DrawAssetSection(const std::string& assetsFile);
 
     Application& app;
+
+    std::string inspectedAsset;
+    UUID inspectedUid = kInvalidUUID;
+    TextureImportOptions textureOptions;
+    MeshImportOptions meshOptions;
 };

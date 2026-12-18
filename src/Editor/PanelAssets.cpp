@@ -10,6 +10,10 @@
 #include "Modules/ModuleScene.h"
 
 namespace {
+    constexpr const char* kResourcePayload = "RESOURCE_UID";
+}
+
+namespace {
 
     std::vector<std::string> ListFolders(const std::string& folder)
     {
@@ -125,8 +129,16 @@ void PanelAssets::DrawFolderContent()
         if (ImGui::Selectable(FileSystem::GetFileName(file).c_str(), selectedFile == file,
             ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
             selectedFile = file;
+            app.GetScene().Select(nullptr);
             if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                 OpenAsset(file);
+        }
+        const ModuleResources& moduleResources = app.GetResources();
+        if (ModuleResources::TypeFromExtension(file) == Resource::Type::Texture && ImGui::BeginDragDropSource()) {
+            const UUID uid = moduleResources.Find(file);
+            ImGui::SetDragDropPayload(kResourcePayload, &uid, sizeof(uid));
+            ImGui::Text("Texture: %s", FileSystem::GetFileName(file).c_str());
+            ImGui::EndDragDropSource();
         }
         if (ImGui::BeginPopupContextItem()) {
             selectedFile = file;
@@ -144,6 +156,33 @@ void PanelAssets::DrawFolderContent()
         ImGui::TableNextColumn();
         if (total > 0)
             ImGui::Text("%zu / %zu", loaded, total);
+
+        if (selectedFile != file || ModuleResources::TypeFromExtension(file) != Resource::Type::Model)
+            continue;
+
+        for (const auto& [uid, resource] : resources) {
+            if (resource->GetType() != Resource::Type::Mesh || resource->GetAssetsFile() != file)
+                continue;
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Indent();
+            const std::string label = resource->GetName() + "##" + std::to_string(uid);
+            ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
+            if (ImGui::BeginDragDropSource()) {
+                const UUID meshUid = uid;
+                ImGui::SetDragDropPayload(kResourcePayload, &meshUid, sizeof(meshUid));
+                ImGui::Text("Mesh: %s", resource->GetName().c_str());
+                ImGui::EndDragDropSource();
+            }
+            ImGui::Unindent();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("Mesh");
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", resource->GetReferenceCount());
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(resource->IsLoadedToMemory() ? "Yes" : "No");
+        }
     }
     ImGui::EndTable();
 

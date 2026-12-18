@@ -17,6 +17,9 @@ public:
     UUID GetUID() const { return uid; }
     Type GetType() const { return type; }
 
+    const std::string& GetName() const { return name; }
+    void SetName(std::string newName) { name = std::move(newName); }
+
     const std::string& GetAssetsFile() const { return assetsFile; }
     const std::string& GetLibraryFile() const { return libraryFile; }
     void SetAssetsFile(std::string path) { assetsFile = std::move(path); }
@@ -32,6 +35,13 @@ public:
         return loaded;
     }
 
+    bool Reload()
+    {
+        if (loaded)
+            loaded = ReloadInMemory();
+        return loaded;
+    }
+
     void UnloadFromMemory()
     {
         if (loaded)
@@ -42,12 +52,18 @@ public:
 protected:
     virtual bool LoadInMemory() = 0;
     virtual void FreeMemory() = 0;
+    virtual bool ReloadInMemory()
+    {
+        FreeMemory();
+        return LoadInMemory();
+    }
 
 private:
     friend class ModuleResources;
 
     UUID uid = kInvalidUUID;
     Type type = Type::Unknown;
+    std::string name;
     std::string assetsFile;
     std::string libraryFile;
     unsigned int referenceCount = 0;

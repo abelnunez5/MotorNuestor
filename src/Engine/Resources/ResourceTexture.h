@@ -17,6 +17,7 @@ public:
 protected:
     bool LoadInMemory() override;
     void FreeMemory() override { texture.reset(); }
+    bool ReloadInMemory() override;
 
 private:
     std::shared_ptr<Texture> texture;

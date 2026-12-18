@@ -124,6 +124,17 @@ bool ModuleResources::DeleteAsset(const std::string& path)
     return true;
 }
 
+bool ModuleResources::ReimportWithOptions(const std::string& path, const nlohmann::json& options)
+{
+    const std::string assetsFile = FileSystem::NormalizePath(path);
+    MetaData meta;
+    if (LoadMeta(assetsFile, meta)) {
+        meta.options = options;
+        SaveMeta(assetsFile, meta);
+    }
+    return ImportFile(assetsFile) != kInvalidUUID;
+}
+
 void ModuleResources::RemoveAssetResources(const std::string& assetsFile)
 {
     for (auto it = resources.begin(); it != resources.end();) {
@@ -184,8 +195,9 @@ bool ModuleResources::RegisterFromMeta(const std::string& assetsFile, const Meta
         return true;
     }
 
-    for (UUID mesh : meta.meshes)
-        CreateNewResource(assetsFile, Resource::Type::Mesh, mesh);
+    for (size_t i = 0; i < meta.meshes.size(); ++i)
+        CreateNewResource(assetsFile, Resource::Type::Mesh, meta.meshes[i])
+            .SetName(i < meta.meshNames.size() ? meta.meshNames[i] : "Mesh " + std::to_string(i));
     CreateNewResource(assetsFile, meta.type, meta.uid);
     return true;
 }
@@ -245,7 +257,9 @@ bool ModuleResources::ImportTexture(const std::string& assetsFile, MetaData& met
     if (!TextureImporter::Import(assetsFile, LibraryPath(meta.uid, Resource::Type::Texture), options))
         return false;
 
-    static_cast<ResourceTexture&>(CreateNewResource(assetsFile, Resource::Type::Texture, meta.uid)).SetOptions(options);
+    auto& texture = static_cast<ResourceTexture&>(CreateNewResource(assetsFile, Resource::Type::Texture, meta.uid));
+    texture.SetOptions(options);
+    texture.Reload();
     LOG("Texture imported to Library: %s", assetsFile.c_str());
     return true;
 }
@@ -263,6 +277,7 @@ bool ModuleResources::ImportModel(const std::string& assetsFile, MetaData& meta)
 
     const std::vector<UUID> previousMeshes = std::move(meta.meshes);
     meta.meshes.clear();
+    meta.meshNames.clear();
 
     const auto convert = [&](const auto& self, const FBXLoader::Node& source) -> ModelImporter::Node {
         ModelImporter::Node node;
@@ -276,8 +291,11 @@ bool ModuleResources::ImportModel(const std::string& assetsFile, MetaData& meta)
             const UUID meshUid = index < previousMeshes.size() ? previousMeshes[index] : GenerateNewUID();
             if (!MeshImporter::Save(data, LibraryPath(meshUid, Resource::Type::Mesh)))
                 continue;
-            CreateNewResource(assetsFile, Resource::Type::Mesh, meshUid);
+            Resource& mesh = CreateNewResource(assetsFile, Resource::Type::Mesh, meshUid);
+            mesh.SetName(data.name.empty() ? "Mesh" : data.name);
+            mesh.Reload();
             meta.meshes.push_back(meshUid);
+            meta.meshNames.push_back(mesh.GetName());
 
             ModelImporter::MeshRef ref;
             ref.mesh = meshUid;
@@ -301,7 +319,7 @@ bool ModuleResources::ImportModel(const std::string& assetsFile, MetaData& meta)
     if (!ModelImporter::Save(root, LibraryPath(meta.uid, Resource::Type::Model)))
         return false;
 
-    CreateNewResource(assetsFile, Resource::Type::Model, meta.uid);
+    CreateNewResource(assetsFile, Resource::Type::Model, meta.uid).Reload();
     LOG("Model '%s' imported to Library (%zu meshes) in %.1f ms", assetsFile.c_str(), meta.meshes.size(), MillisecondsSince(start));
     return true;
 }
@@ -367,7 +385,8 @@ bool ModuleResources::SaveMeta(const std::string& assetsFile, const MetaData& me
         { "Type", static_cast<int>(meta.type) },
         { "LastModified", meta.lastModified },
         { "Options", meta.options },
-        { "Meshes", meta.meshes }
+        { "Meshes", meta.meshes },
+        { "MeshNames", meta.meshNames }
     };
     return FileSystem::WriteJson(MetaPath(assetsFile), json);
 }
@@ -383,6 +402,7 @@ bool ModuleResources::LoadMeta(const std::string& assetsFile, MetaData& outMeta)
     outMeta.lastModified = json.value("LastModified", uint64_t{ 0 });
     outMeta.options = json.value("Options", nlohmann::json::object());
     outMeta.meshes = json.value("Meshes", std::vector<UUID>{});
+    outMeta.meshNames = json.value("MeshNames", std::vector<std::string>{});
     return outMeta.uid != kInvalidUUID;
 }
 
@@ -400,9 +420,7 @@ Resource& ModuleResources::CreateNewResource(const std::string& assetsFile, Reso
     Resource& resource = *slot;
     resource.SetAssetsFile(assetsFile);
     resource.SetLibraryFile(LibraryPath(uid, type));
-    if (resource.IsLoadedToMemory()) {
-        resource.UnloadFromMemory();
-        resource.LoadToMemory();
-    }
+    if (resource.GetName().empty())
+        resource.SetName(FileSystem::GetFileName(assetsFile));
     return resource;
 }
