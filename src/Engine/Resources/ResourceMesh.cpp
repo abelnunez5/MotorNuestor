@@ -10,8 +10,9 @@ bool ResourceMesh::LoadInMemory()
     if (!MeshImporter::Load(GetLibraryFile(), data))
         return false;
 
-    mesh = std::make_unique<Mesh>(std::move(data.name), std::move(data.vertices), std::move(data.indices));
+    mesh = std::make_shared<Mesh>(std::move(data.name), std::move(data.vertices), std::move(data.indices));
     if (!data.texturePath.empty())
         mesh->SetTexturePath(std::move(data.texturePath));
+    mesh->SetSource(GetAssetsFile(), data.sourceIndex);
     return true;
 }

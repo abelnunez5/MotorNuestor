@@ -9,7 +9,9 @@
 #include "Core/EngineInfo.h"
 #include "Core/SystemInfo.h"
 #include "Core/Time.h"
-#include "Importers/TextureImporter.h"
+#include "Modules/ModuleResources.h"
+#include "Resources/ResourceMesh.h"
+#include "Resources/ResourceTexture.h"
 #include "Modules/ModuleCamera.h"
 #include "Modules/ModuleInput.h"
 #include "Modules/ModuleRenderer.h"
@@ -197,19 +199,61 @@ void PanelConfiguration::DrawInput()
 
 void PanelConfiguration::DrawTextures()
 {
-    if (!ImGui::CollapsingHeader("Textures"))
+    if (!ImGui::CollapsingHeader("Resources"))
         return;
 
-    const auto textures = TextureImporter::GetLoaded();
+    const auto& resources = app.GetResources().GetResources();
 
-    // 4 bytes per pixel, plus about a third more for the mipmaps
-    uint64_t estimatedBytes = 0;
-    for (const auto& texture : textures)
-        estimatedBytes += static_cast<uint64_t>(texture->Width()) * texture->Height() * 4 * 4 / 3;
+    size_t loaded = 0;
+    uint64_t textureBytes = 0;
+    for (const auto& [uid, resource] : resources) {
+        if (!resource->IsLoadedToMemory())
+            continue;
+        ++loaded;
+        if (resource->GetType() == Resource::Type::Texture)
+            if (const auto& texture = static_cast<const ResourceTexture&>(*resource).GetTexture())
+                textureBytes += static_cast<uint64_t>(texture->Width()) * texture->Height() * 4 * 4 / 3;  // RGBA + mipmaps
+    }
 
-    ImGui::Text("Loaded: %zu (about %s of video memory)", textures.size(), FormatBytes(estimatedBytes).c_str());
-    for (const auto& texture : textures)
-        ImGui::BulletText("%s (%d x %d)", texture->Path().c_str(), texture->Width(), texture->Height());
+    ImGui::Text("In memory: %zu of %zu (textures about %s of video memory)", loaded, resources.size(), FormatBytes(textureBytes).c_str());
+
+    static bool onlyLoaded = true;
+    ImGui::Checkbox("Only in memory", &onlyLoaded);
+
+    const ImGuiTableFlags flags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable;
+    if (!ImGui::BeginTable("ResourcesTable", 3, flags, ImVec2(0.0f, 220.0f)))
+        return;
+
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Name");
+    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableSetupColumn("Refs", ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableHeadersRow();
+
+    for (const auto& [uid, resource] : resources) {
+        if (onlyLoaded && !resource->IsLoadedToMemory())
+            continue;
+
+        std::string name = resource->GetAssetsFile().substr(resource->GetAssetsFile().find_last_of('/') + 1);
+        const char* type = "Model";
+        if (resource->GetType() == Resource::Type::Texture) {
+            type = "Texture";
+        }
+        else if (resource->GetType() == Resource::Type::Mesh) {
+            type = "Mesh";
+            if (const auto mesh = static_cast<const ResourceMesh&>(*resource).GetMesh())
+                name = mesh->GetName();
+        }
+
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(name.c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(type);
+        ImGui::TableNextColumn();
+        ImGui::Text("%u", resource->GetReferenceCount());
+    }
+    ImGui::EndTable();
 }
 
 void PanelConfiguration::DrawHardware()

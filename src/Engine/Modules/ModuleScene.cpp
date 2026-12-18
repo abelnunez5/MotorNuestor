@@ -9,10 +9,7 @@
 
 #include <glm/glm.hpp>
 
-#include "Importers/FBXLoader.h"
-#include "Importers/MeshImporter.h"
 #include "Importers/ModelImporter.h"
-#include "Importers/TextureImporter.h"
 #include "Core/Log.h"
 #include "Core/Application.h"
 #include "Core/Time.h"
@@ -20,7 +17,6 @@
 #include "Modules/ModuleInput.h"
 #include "Modules/ModuleResources.h"
 #include "Resources/ResourceModel.h"
-#include "Resources/ResourceTexture.h"
 #include "Scene/MeshComponent.h"
 #include "Scene/TextureComponent.h"
 #include "Scene/Transform.h"
@@ -41,23 +37,14 @@ namespace {
             || HasExtension(path, ".tga") || HasExtension(path, ".jpg") || HasExtension(path, ".jpeg");
     }
 
-    void AttachMesh(GameObject& target, FBXLoader::MeshData&& data, const ModelImporter::MeshRef& ref,
-        ModuleResources& resources, const std::string& modelPath)
+    void AttachMesh(GameObject& target, const ModelImporter::MeshRef& ref, ModuleResources& resources)
     {
-        Mesh mesh(std::move(data.name), std::move(data.vertices), std::move(data.indices));
-        if (!data.texturePath.empty())
-            mesh.SetTexturePath(std::move(data.texturePath));
-        mesh.SetSource(modelPath, ref.sourceIndex);
-
-        TextureComponent& texture = target.AddComponent<TextureComponent>();
-        if (const auto* resource = static_cast<const ResourceTexture*>(resources.RequestResource(ref.texture)))
-            texture.SetTexture(resource->GetTexture());
-
-        target.AddComponent<MeshComponent>(std::move(mesh));
+        target.AddComponent<TextureComponent>().SetTextureResource(resources, ref.texture);
+        target.AddComponent<MeshComponent>(resources, ref.mesh);
     }
 
     GameObject& BuildFromModel(GameObject& parent, const ModelImporter::Node& node, ModuleResources& resources,
-        const std::string& modelPath, const std::string& overrideName = {})
+        const std::string& overrideName = {})
     {
         std::string objectName = !overrideName.empty()
             ? overrideName
@@ -71,22 +58,19 @@ namespace {
         transform.SetScale(node.scale);
 
         for (const ModelImporter::MeshRef& ref : node.meshes) {
-            FBXLoader::MeshData data;
-            if (!MeshImporter::Load(ModuleResources::LibraryPath(ref.mesh, Resource::Type::Mesh), data))
-                continue;
-
             if (node.meshes.size() == 1) {
-                AttachMesh(gameObject, std::move(data), ref, resources, modelPath);
+                AttachMesh(gameObject, ref, resources);
+                continue;
             }
-            else {
-                GameObject& subObject = gameObject.AddChild(data.name.empty() ? "SubMesh" : data.name);
-                subObject.SetStatic(true);
-                AttachMesh(subObject, std::move(data), ref, resources, modelPath);
-            }
+            GameObject& subObject = gameObject.AddChild("SubMesh");
+            subObject.SetStatic(true);
+            AttachMesh(subObject, ref, resources);
+            if (const std::string& meshName = subObject.GetComponent<MeshComponent>()->GetMesh().GetName(); !meshName.empty())
+                subObject.SetName(meshName);
         }
 
         for (const ModelImporter::Node& child : node.children)
-            BuildFromModel(gameObject, child, resources, modelPath);
+            BuildFromModel(gameObject, child, resources);
 
         return gameObject;
     }
@@ -152,12 +136,12 @@ namespace {
             CollectStaticMeshes(*child, out);
     }
 
-    void ApplyTextureRecursive(GameObject& gameObject, const std::shared_ptr<Texture>& texture)
+    void ApplyTextureRecursive(GameObject& gameObject, ModuleResources& resources, UUID texture)
     {
         if (TextureComponent* component = gameObject.GetComponent<TextureComponent>())
-            component->SetTexture(texture);
+            component->SetTextureResource(resources, texture);
         for (const auto& child : gameObject.GetChildren())
-            ApplyTextureRecursive(*child, texture);
+            ApplyTextureRecursive(*child, resources, texture);
     }
 }
 
@@ -232,7 +216,7 @@ bool ModuleScene::LoadModel(const std::string& path)
 
     const auto loadStart = std::chrono::steady_clock::now();
 	const std::string modelName = std::filesystem::u8path(path).stem().u8string();
-    GameObject& modelObject = BuildFromModel(*root, model->GetRoot(), resources, modelPath, modelName);
+    GameObject& modelObject = BuildFromModel(*root, model->GetRoot(), resources, modelName);
     resources.ReleaseResource(uid);
 
     const auto ms = [](auto from) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); };
@@ -299,11 +283,12 @@ bool ModuleScene::LoadScene(const std::string& path)
 
 void ModuleScene::ApplyTexture(const std::string& path)
 {
-    std::shared_ptr<Texture> texture = TextureImporter::Load(path);
-    if (!texture)
+    ModuleResources& resources = app.GetResources();
+    const UUID texture = resources.LoadOrImport(path);
+    if (texture == kInvalidUUID)
         return;
 
-    ApplyTextureRecursive(selected ? *selected : *root, texture);
+    ApplyTextureRecursive(selected ? *selected : *root, resources, texture);
 }
 
 bool ModuleScene::GetBounds(AABB& out) const

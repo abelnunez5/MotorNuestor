@@ -201,12 +201,3 @@ std::shared_ptr<Texture> TextureImporter::LoadFromLibrary(const std::string& lib
     const unsigned int id = Upload(buffer.data() + sizeof(TexHeader), width, height, options);
     return std::make_shared<Texture>(id, width, height, displayPath);
 }
-
-std::vector<std::shared_ptr<Texture>> TextureImporter::GetLoaded()
-{
-    std::vector<std::shared_ptr<Texture>> loaded;
-    for (const auto& entry : cache)
-        if (std::shared_ptr<Texture> texture = entry.second.lock())
-            loaded.push_back(std::move(texture));
-    return loaded;
-}

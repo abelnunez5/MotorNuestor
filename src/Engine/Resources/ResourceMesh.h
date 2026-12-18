@@ -8,12 +8,12 @@ class ResourceMesh : public Resource {
 public:
     explicit ResourceMesh(UUID uid) : Resource(uid, Type::Mesh) {}
 
-    const Mesh* GetMesh() const { return mesh.get(); }
+    std::shared_ptr<const Mesh> GetMesh() const { return mesh; }
 
 protected:
     bool LoadInMemory() override;
     void FreeMemory() override { mesh.reset(); }
 
 private:
-    std::unique_ptr<Mesh> mesh;
+    std::shared_ptr<Mesh> mesh;
 };

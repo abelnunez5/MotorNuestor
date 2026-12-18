@@ -11,7 +11,7 @@
 namespace {
 
     constexpr uint32_t kMagic = 0x484D4E4D;
-    constexpr uint32_t kVersion = 1;
+    constexpr uint32_t kVersion = 2;
 
     struct Header {
         uint32_t magic = kMagic;
@@ -20,6 +20,7 @@ namespace {
         uint32_t indexCount = 0;
         uint32_t nameSize = 0;
         uint32_t texturePathSize = 0;
+        int32_t sourceIndex = -1;
         float boundsMin[3] = {};
         float boundsMax[3] = {};
     };
@@ -53,6 +54,7 @@ bool MeshImporter::Save(const FBXLoader::MeshData& mesh, const std::string& libr
     header.indexCount = static_cast<uint32_t>(mesh.indices.size());
     header.nameSize = static_cast<uint32_t>(mesh.name.size());
     header.texturePathSize = static_cast<uint32_t>(mesh.texturePath.size());
+    header.sourceIndex = mesh.sourceIndex;
     for (int axis = 0; axis < 3; ++axis) {
         header.boundsMin[axis] = bounds.IsValid() ? bounds.min[axis] : 0.0f;
         header.boundsMax[axis] = bounds.IsValid() ? bounds.max[axis] : 0.0f;
@@ -92,6 +94,7 @@ bool MeshImporter::Load(const std::string& libraryPath, FBXLoader::MeshData& out
     }
 
     FBXLoader::MeshData mesh;
+    mesh.sourceIndex = header.sourceIndex;
     mesh.name.resize(header.nameSize);
     mesh.texturePath.resize(header.texturePathSize);
     mesh.vertices.resize(header.vertexCount);
