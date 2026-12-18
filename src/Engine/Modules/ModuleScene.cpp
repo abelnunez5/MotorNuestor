@@ -268,7 +268,7 @@ bool ModuleScene::LoadScene(const std::string& path)
 {
 	const std::string normalizedPath = FileSystem::NormalizePath(path);
 	std::unique_ptr<GameObject> loadedRoot;
-	if (!SceneSerializer::LoadFromFile(normalizedPath, loadedRoot))
+	if (!SceneSerializer::LoadFromFile(normalizedPath, loadedRoot, &app.GetResources()))
 		return false;
 
     if (!Time::IsStopped())
@@ -405,7 +405,7 @@ void ModuleScene::Play()
         if (hasPlayModeSnapshot)
         {
             std::unique_ptr<GameObject> restoredRoot;
-            if (SceneSerializer::Deserialize(playModeSnapshot, restoredRoot))
+            if (SceneSerializer::Deserialize(playModeSnapshot, restoredRoot, &app.GetResources()))
             {
                 selected = nullptr;
                 root = std::move(restoredRoot);
@@ -452,7 +452,7 @@ void ModuleScene::Stop()
     if (hasPlayModeSnapshot)
     {
 		std::unique_ptr<GameObject> restoredRoot;
-		if (SceneSerializer::Deserialize(playModeSnapshot, restoredRoot))
+		if (SceneSerializer::Deserialize(playModeSnapshot, restoredRoot, &app.GetResources()))
 		{
             selected = nullptr;
 			root = std::move(restoredRoot);

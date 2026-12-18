@@ -13,6 +13,7 @@
 #include "Core/UUID.h"
 #include "Importers/FBXLoader.h"
 #include "Importers/TextureImporter.h"
+#include "Modules/ModuleResources.h"
 #include "Resources/Primitives.h"
 #include "Scene/CameraComponent.h"
 #include "Scene/GameObject.h"
@@ -78,6 +79,7 @@ namespace {
 			comp["Active"] = meshComp->IsActive();
 			comp["SourcePath"] = mesh.GetSourcePath();
 			comp["SourceIndex"] = mesh.GetSourceIndex();
+			comp["MeshUID"] = meshComp->GetResourceUID();
 			comp["ShowVertexNormals"] = meshComp->ShowVertexNormals();
 			comp["ShowFaceNormals"] = meshComp->ShowFaceNormals();
 			comp["NormalsLength"] = meshComp->GetNormalsLength();
@@ -89,6 +91,7 @@ namespace {
 			comp["Type"] = "Texture";
 			comp["Active"] = texComp->IsActive();
 			comp["Path"] = texComp->GetTexture() ? FileSystem::NormalizePath(texComp->GetTexture()->Path()) : "";
+			comp["TextureUID"] = texComp->GetResourceUID();
 			comp["ShowChecker"] = texComp->IsShowingChecker();
 			components.push_back(std::move(comp));
 		}
@@ -113,12 +116,12 @@ namespace {
 
 	using FbxCache = std::unordered_map<std::string, std::vector<FBXLoader::MeshData>>;
 
-	bool DeserializeMeshComponent(GameObject& target, const nlohmann::json& comp, FbxCache& fbxCache)
+	MeshComponent* DeserializeMeshFromSource(GameObject& target, const nlohmann::json& comp, FbxCache& fbxCache)
 	{
 		const std::string sourcePath = comp.value("SourcePath", std::string{});
 		const int sourceIndex = comp.value("SourceIndex", -1);
 		if (sourcePath.empty())
-			return false;
+			return nullptr;
 
 		const std::string prefix(kPrimitivePrefix);
 		MeshComponent* created = nullptr;
@@ -129,7 +132,7 @@ namespace {
 			Primitives::Type type;
 			if (!Primitives::TryFromName(primitiveName, type)) {
 				LOG_WARNING("Unknown primitive '%s' in scene file", primitiveName.c_str());
-				return false;
+				return nullptr;
 			}
 			created = &target.AddComponent<MeshComponent>(Primitives::Create(type));
 		}
@@ -145,7 +148,7 @@ namespace {
 			const auto& meshes = cacheIt->second;
 			if (sourceIndex < 0 || static_cast<size_t>(sourceIndex) >= meshes.size()) {
 				LOG_WARNING("Mesh index %d not found in '%s'", sourceIndex, sourcePath.c_str());
-				return false;
+				return nullptr;
 			}
 
 			const FBXLoader::MeshData& src = meshes[static_cast<size_t>(sourceIndex)];
@@ -157,6 +160,21 @@ namespace {
 			created = &target.AddComponent<MeshComponent>(std::move(mesh));
 		}
 
+		return created;
+	}
+
+	bool DeserializeMeshComponent(GameObject& target, const nlohmann::json& comp, FbxCache& fbxCache, ModuleResources* resources)
+	{
+		MeshComponent* created = nullptr;
+		const UUID meshUid = comp.value("MeshUID", kInvalidUUID);
+		if (resources && meshUid != kInvalidUUID && resources->GetResource(meshUid))
+			created = &target.AddComponent<MeshComponent>(*resources, meshUid);
+		else
+			created = DeserializeMeshFromSource(target, comp, fbxCache);
+
+		if (!created)
+			return false;
+
 		created->SetActive(comp.value("Active", true));
 		created->SetShowVertexNormals(comp.value("ShowVertexNormals", false));
 		created->SetShowFaceNormals(comp.value("ShowFaceNormals", false));
@@ -166,11 +184,15 @@ namespace {
 		return true;
 	}
 
-	void DeserializeTextureComponent(GameObject& target, const nlohmann::json& comp)
+	void DeserializeTextureComponent(GameObject& target, const nlohmann::json& comp, ModuleResources* resources)
 	{
 		TextureComponent& created = target.AddComponent<TextureComponent>();
 		created.SetActive(comp.value("Active", true));
 		created.SetShowChecker(comp.value("ShowChecker", false));
+
+		const UUID textureUid = comp.value("TextureUID", kInvalidUUID);
+		if (resources && textureUid != kInvalidUUID && created.SetTextureResource(*resources, textureUid))
+			return;
 
 		const std::string path = comp.value("Path", std::string{});
 		if (!path.empty())
@@ -194,13 +216,13 @@ namespace {
 nlohmann::json SceneSerializer::Serialize(const GameObject& root)
 {
 	nlohmann::json sceneJson;
-	sceneJson["Version"] = 1;
+	sceneJson["Version"] = 2;
 	sceneJson["GameObjects"] = nlohmann::json::array();
 	SerializeNode(root, sceneJson["GameObjects"]);
 	return sceneJson;
 }
 
-bool SceneSerializer::Deserialize(const nlohmann::json& data, std::unique_ptr<GameObject>& outRoot)
+bool SceneSerializer::Deserialize(const nlohmann::json& data, std::unique_ptr<GameObject>& outRoot, ModuleResources* resources)
 {
 	if (!data.is_object() || !data.contains("GameObjects") || !data["GameObjects"].is_array()) {
 		LOG_ERROR("Invalid scene JSON: missing 'GameObjects' array");
@@ -264,9 +286,9 @@ bool SceneSerializer::Deserialize(const nlohmann::json& data, std::unique_ptr<Ga
 			{
 				const std::string type = comp.value("Type", std::string{});
 				if (type == "Mesh")
-					DeserializeMeshComponent(*current, comp, fbxCache);
+					DeserializeMeshComponent(*current, comp, fbxCache, resources);
 				else if (type == "Texture")
-					DeserializeTextureComponent(*current, comp);
+					DeserializeTextureComponent(*current, comp, resources);
 				else if (type == "Camera")
 					DeserializeCameraComponent(*current, comp);
 			}
@@ -293,7 +315,7 @@ bool SceneSerializer::SaveToFile(const std::string& path, const GameObject& root
 	return true;
 }
 
-bool SceneSerializer::LoadFromFile(const std::string& path, std::unique_ptr<GameObject>& outRoot)
+bool SceneSerializer::LoadFromFile(const std::string& path, std::unique_ptr<GameObject>& outRoot, ModuleResources* resources)
 {
 	nlohmann::json sceneJson;
 	if (!FileSystem::ReadJson(path, sceneJson))
@@ -302,7 +324,7 @@ bool SceneSerializer::LoadFromFile(const std::string& path, std::unique_ptr<Game
 		return false;
 	}
 
-	if (!Deserialize(sceneJson, outRoot))
+	if (!Deserialize(sceneJson, outRoot, resources))
 		return false;
 
 	LOG("Scene loaded from '%s'", path.c_str());
