@@ -128,6 +128,14 @@ void PanelAssets::DrawFolderContent()
             if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                 OpenAsset(file);
         }
+        if (ImGui::BeginPopupContextItem()) {
+            selectedFile = file;
+            if (ImGui::MenuItem("Open"))
+                OpenAsset(file);
+            if (ImGui::MenuItem("Delete"))
+                fileToDelete = file;
+            ImGui::EndPopup();
+        }
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(TypeName(file));
         ImGui::TableNextColumn();
@@ -138,6 +146,34 @@ void PanelAssets::DrawFolderContent()
             ImGui::Text("%zu / %zu", loaded, total);
     }
     ImGui::EndTable();
+
+    if (!selectedFile.empty() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Delete))
+        fileToDelete = selectedFile;
+    DrawDeletePopup();
+}
+
+void PanelAssets::DrawDeletePopup()
+{
+    if (!fileToDelete.empty() && !ImGui::IsPopupOpen("Delete asset?"))
+        ImGui::OpenPopup("Delete asset?");
+
+    if (!ImGui::BeginPopupModal("Delete asset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+
+    ImGui::Text("Delete '%s'?", FileSystem::GetFileName(fileToDelete).c_str());
+    ImGui::TextDisabled("Its .meta and Library files will be deleted too.");
+    if (ImGui::Button("Delete")) {
+        if (app.GetResources().DeleteAsset(fileToDelete) && selectedFile == fileToDelete)
+            selectedFile.clear();
+        fileToDelete.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        fileToDelete.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void PanelAssets::OpenAsset(const std::string& path)

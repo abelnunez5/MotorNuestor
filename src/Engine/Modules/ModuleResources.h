@@ -26,6 +26,7 @@ public:
 
     void SetImportFolder(std::string folder) { importFolder = std::move(folder); }
     std::string CopyToAssets(const std::string& file) const;
+    bool DeleteAsset(const std::string& assetsFile);
 
     Resource* RequestResource(UUID uid);
     void ReleaseResource(UUID uid);
@@ -51,6 +52,7 @@ public:
 private:
     bool RegisterFromMeta(const std::string& assetsFile, const MetaData& meta);
     void ScanAssets();
+    void RemoveAssetResources(const std::string& assetsFile);
 
     std::map<std::string, uint64_t> watchedAssets;
     float scanTimer = 0.0f;

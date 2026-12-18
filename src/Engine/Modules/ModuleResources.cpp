@@ -80,6 +80,18 @@ void ModuleResources::CleanUp()
 
 void ModuleResources::ScanAssets()
 {
+    for (auto it = watchedAssets.begin(); it != watchedAssets.end();) {
+        if (FileSystem::Exists(it->first)) {
+            ++it;
+            continue;
+        }
+        LOG("Asset removed from disk: %s", it->first.c_str());
+        const std::string removed = it->first;
+        it = watchedAssets.erase(it);
+        RemoveAssetResources(removed);
+        FileSystem::RemoveFile(MetaPath(removed));
+    }
+
     for (const std::string& file : FileSystem::ListFiles("Assets", true)) {
         const std::string assetsFile = FileSystem::NormalizePath(file);
         if (TypeFromExtension(assetsFile) == Resource::Type::Unknown)
@@ -95,6 +107,33 @@ void ModuleResources::ScanAssets()
             ImportFile(assetsFile);
         }
         watchedAssets[assetsFile] = writeTime;
+    }
+}
+
+bool ModuleResources::DeleteAsset(const std::string& path)
+{
+    const std::string assetsFile = FileSystem::NormalizePath(path);
+    if (!FileSystem::RemoveFile(assetsFile)) {
+        LOG_ERROR("Could not delete asset '%s'", assetsFile.c_str());
+        return false;
+    }
+    FileSystem::RemoveFile(MetaPath(assetsFile));
+    watchedAssets.erase(assetsFile);
+    RemoveAssetResources(assetsFile);
+    LOG("Asset deleted with its Library files: %s", assetsFile.c_str());
+    return true;
+}
+
+void ModuleResources::RemoveAssetResources(const std::string& assetsFile)
+{
+    for (auto it = resources.begin(); it != resources.end();) {
+        if (it->second->GetAssetsFile() != assetsFile) {
+            ++it;
+            continue;
+        }
+        FileSystem::RemoveFile(it->second->GetLibraryFile());
+        it->second->UnloadFromMemory();
+        it = resources.erase(it);
     }
 }
 
