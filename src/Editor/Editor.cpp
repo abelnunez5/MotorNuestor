@@ -10,6 +10,7 @@
 #include "Modules/ModuleInput.h"
 #include "Modules/ModuleWindow.h"
 #include "PanelAbout.h"
+#include "PanelAssets.h"
 #include "PanelConsole.h"
 #include "PanelScene.h"
 #include "PanelHierarchy.h"
@@ -57,6 +58,7 @@ bool Editor::Init()
     panels.push_back(std::make_unique<PanelHierarchy>(app));
     panels.push_back(std::make_unique<PanelInspector>(app));
     panels.push_back(std::make_unique<PanelConfiguration>(app));
+    panels.push_back(std::make_unique<PanelAssets>(app));
 
     auto about = std::make_unique<PanelAbout>();
     aboutPanel = about.get();

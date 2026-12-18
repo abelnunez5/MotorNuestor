@@ -2,6 +2,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -22,6 +23,9 @@ public:
     UUID GenerateNewUID() const;
     UUID ImportFile(const std::string& assetsFile);
     UUID LoadOrImport(const std::string& assetsFile);
+
+    void SetImportFolder(std::string folder) { importFolder = std::move(folder); }
+    std::string CopyToAssets(const std::string& file) const;
 
     Resource* RequestResource(UUID uid);
     void ReleaseResource(UUID uid);
@@ -50,6 +54,7 @@ private:
 
     std::map<std::string, uint64_t> watchedAssets;
     float scanTimer = 0.0f;
+    std::string importFolder = "Assets";
 
     Resource& CreateNewResource(const std::string& assetsFile, Resource::Type type, UUID uid);
     bool ImportTexture(const std::string& assetsFile, MetaData& meta);

@@ -161,10 +161,15 @@ bool ModuleScene::Init()
 UpdateStatus ModuleScene::Update()
 {
     for (const std::string& file : app.GetInput().GetDroppedFiles()) {
-        if (HasExtension(file, ".fbx"))
-            LoadModel(file);
-        else if (IsTextureFile(file))
-            ApplyTexture(file);
+        if (HasExtension(file, ".fbx") || IsTextureFile(file)) {
+            const std::string assetsFile = app.GetResources().CopyToAssets(file);
+            if (assetsFile.empty())
+                continue;
+            if (HasExtension(assetsFile, ".fbx"))
+                LoadModel(assetsFile);
+            else
+                ApplyTexture(assetsFile);
+        }
         else if (HasExtension(file, ".scene"))
             LoadScene(file);
         else

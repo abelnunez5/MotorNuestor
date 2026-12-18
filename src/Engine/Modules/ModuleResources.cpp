@@ -98,6 +98,25 @@ void ModuleResources::ScanAssets()
     }
 }
 
+std::string ModuleResources::CopyToAssets(const std::string& file) const
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path source = fs::absolute(fs::u8path(file), ec);
+    const fs::path relative = fs::relative(source, fs::absolute("Assets", ec), ec);
+    if (!ec && !relative.empty() && *relative.begin() != "..")
+        return FileSystem::NormalizePath("Assets/" + relative.generic_u8string());
+
+    const std::string destination = importFolder + "/" + source.filename().u8string();
+    fs::copy_file(source, fs::u8path(destination), fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+        LOG_ERROR("Could not copy '%s' into '%s': %s", file.c_str(), importFolder.c_str(), ec.message().c_str());
+        return {};
+    }
+    LOG("Copied '%s' into %s", source.filename().u8string().c_str(), importFolder.c_str());
+    return FileSystem::NormalizePath(destination);
+}
+
 UUID ModuleResources::LoadOrImport(const std::string& path)
 {
     const std::string assetsFile = FileSystem::NormalizePath(path);
