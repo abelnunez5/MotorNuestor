@@ -1,2 +1,5 @@
 build
 CMakeUserPresets.json
+.vs/
+vcpkg/buildtrees/
+Library/
